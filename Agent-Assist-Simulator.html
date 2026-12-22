@@ -1,0 +1,3299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CCAI Console</title>
+<style>
+/* ===== page shell ===== */
+body { margin: 0; font-family: system-ui, sans-serif; }
+nav.tabs { position: sticky; top: 0; z-index: 100; box-sizing: border-box; height: 48px; display: flex; align-items: center; gap: 4px; padding: 0 16px; background: #fff; border-bottom: 1px solid #ddd; }
+#tokenTimer { margin-left: auto; padding: 4px 12px; border: 1px solid #ccc; border-radius: 99px; font-size: 13px; color: #555; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#tokenTimer.ok { color: #15803d; border-color: #15803d; }
+#tokenTimer.warn { color: #b45309; border-color: #b45309; background: #fffbeb; }
+#tokenTimer.bad { color: #dc2626; border-color: #dc2626; background: #fef2f2; font-weight: 600; }
+.tab { padding: 4px 12px; }
+.tab.on { font-weight: 700; text-decoration: underline; }
+
+/* ===== shared settings + viewer (scoped to .tv) ===== */
+.tv { font-family: system-ui, sans-serif; max-width: 1440px; margin: 0 auto; padding: 0 16px; }
+.tv .cols { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 16px; align-items: start; }
+.tv .side { position: sticky; top: 56px; height: calc(100vh - 64px); display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.tv .box { border: 1px solid; padding: 8px; display: flex; flex-direction: column; min-height: 0; }
+.tv #coachBox { flex: 0 1 auto; max-height: 50%; }
+.tv #kaBox { flex: 1 1 0; }
+.tv .panel { position: relative; display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.tv .scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.tv #coachBody, .tv #kaList { margin-top: 6px; }
+.tv .transcript { height: calc(100vh - 140px); min-height: 300px; border: 1px solid; }
+.tv .transcript thead th { position: sticky; top: 0; background: Canvas; z-index: 1; }
+.tv .jump { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 12px; cursor: pointer; z-index: 2; }
+.tv .jump.top { bottom: auto; top: 8px; }
+.tv details#settings > summary { cursor: pointer; padding: 4px 0; }
+.tv .muted { opacity: 0.6; }
+.tv .small { font-size: 12px; }
+@media (max-width: 900px) {
+  .tv .cols { grid-template-columns: 1fr; }
+  .tv .side { position: static; height: auto; }
+  .tv #coachBox { max-height: none; }
+  .tv .box .scroll { max-height: 50vh; }
+  .tv .transcript { height: 60vh; }
+}
+.tv label { display: block; margin: 6px 0; }
+.tv input[type=text], .tv input[type=password] { width: 100%; box-sizing: border-box; padding: 4px; font-family: monospace; }
+.tv fieldset { margin: 8px 0; }
+.tv label.inline { display: inline-block; margin: 6px 14px 6px 0; }
+.tv tr.stale td { opacity: 0.55; }
+.tv #tokenStatus { font-family: monospace; }
+.tv table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+.tv th, .tv td { border-bottom: 1px solid; padding: 4px 6px; text-align: left; vertical-align: top; }
+.tv td.t { white-space: nowrap; font-family: monospace; }
+.tv td.r { white-space: nowrap; }
+.tv #status { font-family: monospace; }
+.tv pre { white-space: pre-wrap; word-break: break-all; max-height: 300px; overflow: auto; }
+
+/* ===== simulator (scoped to #pageSim) ===== */
+#pageSim *, #pageSim *::before, #pageSim *::after { box-sizing: border-box; margin: 0; padding: 0; }
+#pageSim { --bg: #ffffff; --bg2: #f7f7f5; --bg3: #efefec; --text: #1a1a1a; --text2: #666660; --text3: #99998f; --border: rgba(0, 0, 0, 0.1); --border2: rgba(0, 0, 0, 0.18); --border3: rgba(0, 0, 0, 0.3); --ok: #16a34a; --err: #dc2626; --warn: #d97706; --r: 8px; --rl: 12px; --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; --mono: 'SF Mono', 'Fira Code', monospace; }
+#pageSim { font-family: var(--font); background: var(--bg2); color: var(--text); font-size: 14px; line-height: 1.5; min-height: 100vh; }
+#pageSim .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; z-index: 200; }
+#pageSim .overlay.hidden { display: none; }
+#pageSim .modal { background: var(--bg); border: 0.5px solid var(--border2); border-radius: var(--rl); padding: 1.75rem; width: 520px; max-width: 96vw; max-height: 92vh; overflow-y: auto; }
+#pageSim .modal h2 { font-size: 15px; font-weight: 500; margin-bottom: 0.25rem; }
+#pageSim .modal .sub { font-size: 12px; color: var(--text2); margin-bottom: 1.25rem; line-height: 1.6; }
+#pageSim .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 1.25rem; }
+#pageSim #settings-overlay .modal { width: 580px; }
+#pageSim code.inline { font-family: var(--mono); font-size: 11px; background: var(--bg3); padding: 2px 6px; border-radius: 4px; border: 0.5px solid var(--border2); }
+#pageSim .shell { max-width: 1660px; margin: 0 auto; padding: 1.25rem; display: grid; grid-template-columns: 290px minmax(0, 1fr) 370px; grid-template-rows: auto 1fr; gap: 1rem; }
+#pageSim .aside { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 80px); overflow-y: auto; }
+#pageSim .topbar { grid-column: 1/-1; display: flex; align-items: center; gap: 0.75rem; padding-bottom: 1rem; border-bottom: 0.5px solid var(--border); }
+#pageSim .topbar h1 { font-size: 16px; font-weight: 500; }
+#pageSim .topbar .sub { font-size: 12px; color: var(--text2); }
+#pageSim .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+#pageSim .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 3px 10px; border: 0.5px solid var(--border2); border-radius: 99px; color: var(--text2); }
+#pageSim .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text3); transition: background 0.3s; }
+#pageSim .dot.live { background: var(--ok); }
+#pageSim .dot.pending { background: var(--warn); }
+#pageSim .card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--rl); padding: 1rem 1.125rem; min-width: 0; }
+#pageSim .card-title { font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text3); margin-bottom: 0.75rem; display: flex; align-items: center; gap: 6px; }
+#pageSim .card-title .right { margin-left: auto; display: flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; font-weight: 400; }
+#pageSim .sidebar, #pageSim .main { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+#pageSim .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+#pageSim .field { margin-bottom: 0.6rem; }
+#pageSim .field:last-child { margin-bottom: 0; }
+#pageSim .field label { display: block; font-size: 11px; color: var(--text2); margin-bottom: 4px; }
+#pageSim .hint { font-size: 10px; color: var(--text3); margin-top: 3px; }
+#pageSim input[type=text], #pageSim input[type=password], #pageSim input[type=number], #pageSim textarea, #pageSim select { width: 100%; font-size: 12px; font-family: var(--font); padding: 6px 8px; border: 0.5px solid var(--border2); border-radius: var(--r); background: var(--bg2); color: var(--text); outline: none; }
+#pageSim input:focus, #pageSim textarea:focus, #pageSim select:focus { border-color: var(--border3); background: var(--bg); }
+#pageSim textarea { resize: vertical; min-height: 64px; font-family: var(--mono); font-size: 11px; }
+#pageSim .check { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text2); margin-top: 6px; cursor: pointer; }
+#pageSim .btn { font-size: 12px; padding: 6px 10px; border: 0.5px solid var(--border2); border-radius: var(--r); background: transparent; color: var(--text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+#pageSim .btn:hover { background: var(--bg2); }
+#pageSim .btn:active { transform: scale(0.98); }
+#pageSim .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+#pageSim .btn-full { width: 100%; }
+#pageSim .btn-primary { background: var(--text); color: var(--bg); border-color: var(--text); }
+#pageSim .btn-primary:hover { background: #333; }
+#pageSim .btn-danger { color: var(--err); border-color: rgba(220, 38, 38, 0.3); }
+#pageSim .btn-danger:hover { background: rgba(220, 38, 38, 0.05); }
+#pageSim .btn-sm { font-size: 11px; padding: 3px 9px; border: 0.5px solid var(--border2); border-radius: var(--r); background: transparent; color: var(--text2); cursor: pointer; }
+#pageSim .btn-sm:hover { background: var(--bg3); color: var(--text); }
+#pageSim .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#pageSim .divider { height: 0.5px; background: var(--border); margin: 0.75rem 0; }
+#pageSim .or-divider { display: flex; align-items: center; gap: 10px; margin: 0.75rem 0; }
+#pageSim .or-divider::before, #pageSim .or-divider::after { content: ''; flex: 1; height: 0.5px; background: var(--border); }
+#pageSim .or-divider span { font-size: 11px; color: var(--text3); }
+#pageSim .msg-row { display: flex; gap: 6px; }
+#pageSim .msg-row input { flex: 1; min-width: 0; }
+#pageSim .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; padding: 1px 7px; border-radius: 99px; border: 0.5px solid var(--border2); color: var(--text2); white-space: nowrap; }
+#pageSim .chip.pos { color: var(--ok); border-color: rgba(22, 163, 74, 0.4); }
+#pageSim .chip.neg { color: var(--err); border-color: rgba(220, 38, 38, 0.4); }
+#pageSim .chip.warn { color: var(--warn); border-color: rgba(217, 119, 6, 0.4); }
+#pageSim .caps { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+#pageSim .meta { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 11px; }
+#pageSim .meta-k { color: var(--text3); padding: 2px 0; }
+#pageSim .meta-v { font-family: var(--mono); font-size: 10px; color: var(--text3); word-break: break-all; padding: 2px 0; }
+#pageSim .meta-v.set { color: var(--text); }
+#pageSim .transcript { background: var(--bg2); border-radius: var(--r); padding: 10px; height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+#pageSim .t-row { display: flex; }
+#pageSim .t-row.agent { justify-content: flex-end; }
+#pageSim .bubble { max-width: 76%; padding: 7px 10px; border-radius: 10px; background: var(--bg); border: 0.5px solid var(--border); font-size: 12.5px; }
+#pageSim .t-row.agent .bubble { background: var(--bg3); }
+#pageSim .t-row.failed .bubble { border-color: rgba(220, 38, 38, 0.4); }
+#pageSim .bubble-meta { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text3); margin-top: 4px; }
+#pageSim .composer { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.75rem; }
+#pageSim .composer label { display: block; font-size: 11px; color: var(--text2); margin-bottom: 4px; }
+#pageSim .sent-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 10px; }
+#pageSim .sent-stat { background: var(--bg2); border-radius: var(--r); padding: 7px 9px; }
+#pageSim .sent-stat .k { font-size: 10px; color: var(--text3); }
+#pageSim .sent-stat .v { font-size: 15px; font-weight: 500; margin-top: 2px; font-variant-numeric: tabular-nums; }
+#pageSim .sent-stat .v.pos { color: var(--ok); }
+#pageSim .sent-stat .v.neg { color: var(--err); }
+#pageSim .sent-strip { display: flex; align-items: center; gap: 3px; height: 44px; border-top: 0.5px dashed var(--border); border-bottom: 0.5px dashed var(--border); position: relative; }
+#pageSim .sent-bar { width: 9px; border-radius: 2px; background: var(--text3); align-self: center; }
+#pageSim .sent-bar.pos { background: var(--ok); }
+#pageSim .sent-bar.neg { background: var(--err); }
+#pageSim .sent-bar.agent { opacity: 0.4; }
+#pageSim .sum-section { margin-bottom: 8px; }
+#pageSim .sum-section h4 { font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text3); margin-bottom: 2px; }
+#pageSim .sum-section p { font-size: 12.5px; white-space: pre-wrap; }
+#pageSim .sug-panel { display: flex; flex-direction: column; gap: 6px; min-height: 40px; }
+#pageSim .sug-card { background: var(--bg2); border: 0.5px solid var(--border); border-radius: var(--r); padding: 8px 10px; }
+#pageSim .sug-type { font-size: 10px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 3px; }
+#pageSim .sug-text { font-size: 12px; white-space: pre-wrap; }
+#pageSim .sug-title { font-size: 12px; font-weight: 500; margin-bottom: 2px; }
+#pageSim .sug-foot { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+#pageSim .sug-foot .hint { margin-top: 0; margin-right: auto; }
+#pageSim .sug-links { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+#pageSim .sug-links a { font-size: 11px; color: var(--text2); word-break: break-all; }
+#pageSim .sug-card.action { border-left: 2px solid var(--ok); }
+#pageSim .sug-card.error { border-color: rgba(220, 38, 38, 0.4); }
+#pageSim .notif-feed { display: flex; flex-direction: column; gap: 6px; max-height: 460px; overflow-y: auto; }
+#pageSim .notif { background: var(--bg2); border: 0.5px solid var(--border); border-radius: var(--r); padding: 7px 9px; }
+#pageSim .notif.warn { border-color: rgba(217, 119, 6, 0.4); }
+#pageSim .notif.err { border-color: rgba(220, 38, 38, 0.4); }
+#pageSim .notif-head { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 10px; color: var(--text3); }
+#pageSim .notif-head .when { margin-left: auto; font-family: var(--mono); }
+#pageSim .notif-body { font-size: 11.5px; color: var(--text2); margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+#pageSim .notif details { margin-top: 4px; }
+#pageSim .notif summary { font-size: 10px; color: var(--text3); cursor: pointer; }
+#pageSim .raw { font-family: var(--mono); font-size: 10px; background: var(--bg3); border-radius: 4px; padding: 6px; margin-top: 4px; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+#pageSim select.compact { width: auto; font-size: 11px; padding: 2px 6px; }
+#pageSim .t-row.interim .bubble { opacity: 0.6; border-style: dashed; }
+#pageSim .empty { font-size: 12px; color: var(--text3); }
+#pageSim .log { font-family: var(--mono); font-size: 11px; background: var(--bg2); border-radius: var(--r); padding: 8px; height: 240px; overflow-y: auto; line-height: 1.65; }
+#pageSim .log-entry { border-bottom: 0.5px solid var(--border); padding: 4px 0; word-break: break-all; }
+#pageSim .log-entry:last-child { border-bottom: none; }
+#pageSim .log-ts { color: var(--text3); margin-right: 5px; font-size: 10px; }
+#pageSim .ltag { display: inline-block; font-size: 9px; font-weight: 500; padding: 1px 5px; border-radius: 3px; border: 0.5px solid var(--border); color: var(--text2); margin-right: 5px; vertical-align: middle; }
+#pageSim .ltag.ev { border-color: rgba(22, 163, 74, 0.35); color: var(--ok); }
+#pageSim .ltag.err { border-color: rgba(220, 38, 38, 0.35); color: var(--err); }
+#pageSim .ltag.w { border-color: rgba(217, 119, 6, 0.35); color: var(--warn); }
+#pageSim .log-body { color: var(--text2); }
+#pageSim .log-placeholder { color: var(--text3); }
+#pageSim .srow { display: grid; grid-template-columns: 160px 1fr; gap: 8px 12px; align-items: start; margin-bottom: 0.6rem; }
+#pageSim .srow label { font-size: 12px; color: var(--text2); padding-top: 7px; }
+#pageSim .ssection { font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.07em; color: var(--text3); margin: 1rem 0 0.5rem; }
+#pageSim .err-msg { font-size: 11px; color: var(--err); margin-top: 6px; display: none; }
+#pageSim .script-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+#pageSim .script-row input[type=number] { width: 64px; }
+@media (max-width: 1280px) {
+  #pageSim .shell { grid-template-columns: 290px minmax(0, 1fr); }
+  #pageSim .aside { grid-column: 1/-1; position: static; max-height: none; overflow: visible; }
+}
+@media (max-width: 860px) {
+  #pageSim .shell { grid-template-columns: 1fr; padding: 1rem; }
+  #pageSim .two-col, #pageSim .composer { grid-template-columns: 1fr; }
+  #pageSim .srow { grid-template-columns: 1fr; gap: 4px; }
+  #pageSim .srow label { padding-top: 0; }
+}
+</style>
+</head>
+<body>
+
+<!-- ===== SHARED: tabs + environment + auth + connector URL ===== -->
+<nav class="tabs">
+  <button id="navLive" class="tab">Live transcript</button>
+  <button id="navCalls" class="tab">Calls</button>
+  <button id="navSim" class="tab">Simulator</button>
+  <span id="tokenTimer" role="timer" title="Time left on the connector ID token"></span>
+</nav>
+
+<header class="tv">
+<details id="settings" open>
+<summary><strong>Settings</strong> <span id="settingsInfo" class="small muted"></span></summary>
+
+<fieldset>
+  <legend>Auth — refresh token → access token → ID token</legend>
+  <label>Environment <select id="env"></select></label>
+  <label>Service account <span class="small muted">(set by environment)</span> <input type="text" id="sa"></label>
+  <label>Audience <span class="small muted">(set by environment)</span> <input type="text" id="aud"></label>
+  <label>Client ID <input type="text" id="clientId" autocomplete="off" spellcheck="false"></label>
+  <label>Client secret <input type="password" id="clientSecret" autocomplete="off"></label>
+  <label>Refresh token <input type="password" id="refreshToken" autocomplete="off"></label>
+  <label><input type="checkbox" id="rememberCreds"> Remember client ID / secret / refresh token in this browser</label>
+  <label><input type="checkbox" id="autoToken" checked> Fetch a fresh token on Connect / reconnect when needed</label>
+  <label>Call Dialogflow API as
+    <select id="dfIdentity">
+      <option value="sa">service account (impersonated)</option>
+      <option value="user">my OAuth token</option>
+    </select>
+  </label>
+  <button id="fetchTokenBtn">Fetch token now</button>
+  <span id="tokenStatus" class="small">no token</span>
+</fieldset>
+
+<fieldset>
+  <legend>Connector WebSocket</legend>
+  <label>WebSocket URL <input type="text" id="url" placeholder="wss://host/ws"></label>
+  <label>Token <input type="text" id="params"></label>
+  <label>Query param names:
+    token=<input type="text" id="tokenParam" value="params" style="width:120px">
+    conversation=<input type="text" id="convParam" value="conversation_id" style="width:160px">
+  </label>
+</fieldset>
+</details>
+</header>
+
+<!-- ===== TRANSCRIPT VIEWER ===== -->
+<div id="pageViewer" class="tv">
+<div id="viewCalls" hidden>
+  <div>
+    <label class="inline">Project <input type="text" id="dfProject" style="width:280px"></label>
+    <label class="inline">Location <input type="text" id="dfLocation" style="width:120px"></label>
+  </div>
+  <div>
+    <label class="inline">State
+      <select id="dfState">
+        <option value="IN_PROGRESS">Active (in progress)</option>
+        <option value="COMPLETED">Completed</option>
+        <option value="">All</option>
+      </select>
+    </label>
+    <label class="inline">From <input type="datetime-local" id="dfFrom"></label>
+    <label class="inline">To <input type="datetime-local" id="dfTo"></label>
+    <label class="inline">Order
+      <select id="dfOrder">
+        <option value="desc">Latest first</option>
+        <option value="asc">Oldest first</option>
+      </select>
+    </label>
+  </div>
+  <div>
+    <span class="small">Quick range:</span>
+    <button data-range="1h">Last 1h</button>
+    <button data-range="today">Today</button>
+    <button data-range="24h">Last 24h</button>
+    <button data-range="7d">Last 7 days</button>
+    <button data-range="">Any time</button>
+  </div>
+  <div style="margin-top:8px;">
+    <button id="dfLoad">Load calls</button>
+    <label class="inline"><input type="checkbox" id="dfAuto"> Auto-refresh every 15s</label>
+    <span id="dfStatus" class="small"></span>
+  </div>
+  <table>
+    <thead><tr><th>Started</th><th>Ended / running</th><th>State</th><th>Conversation ID</th><th>Profile</th><th></th></tr></thead>
+    <tbody id="dfRows"></tbody>
+  </table>
+</div>
+
+<div id="viewLive">
+<div style="margin-top:8px;">
+<label class="inline">Conversation ID <input type="text" id="conv" style="width:420px; max-width:70vw"></label>
+<label class="inline"><input type="checkbox" id="autoRe" checked> Auto-reconnect</label>
+</div>
+<div>
+<button id="connectBtn">Connect</button>
+<button id="disconnectBtn">Disconnect</button>
+<button id="clearBtn">Clear</button>
+<span id="status">idle</span>
+<span id="summary" class="small" style="margin-left:12px;"></span>
+</div>
+<div class="small" style="margin-top:6px;">
+  <button id="dfMsgLoad" title="conversations.messages.list for the Conversation ID (project/location from the Calls screen)">Load transcript from Dialogflow</button>
+  <label class="inline"><input type="checkbox" id="dfMsgPoll"> poll every 5s</label>
+  <label class="inline"><input type="checkbox" id="dfMsgOnConnect"> also load on Connect / reconnect</label>
+  <span id="dfMsgStatus"></span>
+</div>
+
+<div class="cols">
+<div class="main">
+
+<div id="summaryBox" style="display:none; border:1px solid; padding:8px; margin-top:12px;">
+  <strong>Conversation summary</strong> <span id="summaryTime" class="t"></span>
+  <div id="summaryText" style="white-space:pre-wrap; margin-top:6px;"></div>
+  <dl id="summarySections" style="margin-top:6px;"></dl>
+</div>
+
+<!-- each panel scrolls on its own and follows new content unless you've scrolled away -->
+<div class="panel" style="margin-top:12px;">
+  <div id="rowsBox" class="scroll transcript">
+    <table style="margin-top:0;">
+      <thead><tr><th>Time</th><th>Speaker</th><th>Text</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <button id="rowsJump" class="jump" hidden>↓ New messages</button>
+</div>
+
+<details>
+  <summary>Other events (<span id="otherCount">0</span>)</summary>
+  <pre id="other"></pre>
+</details>
+
+</div>
+<div class="side">
+
+<div id="coachBox" class="box">
+  <div><strong>AI coach</strong> <span id="coachTime" class="t"></span></div>
+  <div id="coachFor" class="small muted" style="margin-top:2px;"></div>
+  <div class="panel">
+    <div id="coachBody" class="scroll"><span class="muted">No coach suggestions yet.</span></div>
+  </div>
+</div>
+
+<div id="kaBox" class="box">
+  <div><strong>Knowledge assist</strong> (<span id="kaCount">0</span>) <span class="small muted">newest first</span></div>
+  <!-- manual GKA search (suggestions:searchKnowledge); results land in the list below, tagged "search" -->
+  <form id="gkaForm" style="display:flex; gap:6px; margin-top:6px;">
+    <input type="text" id="gkaQuery" placeholder="Search knowledge… e.g. What is the return policy?" style="flex:1;">
+    <button type="submit" id="gkaBtn">Search</button>
+  </form>
+  <div style="display:flex; gap:6px; margin-top:4px; align-items:center;" class="small">
+    <span>Profile</span>
+    <select id="gkaProfileSel" style="flex:1; min-width:0;"></select>
+    <button type="button" id="gkaProfileLoad" title="List conversation profiles in the project/location from the Calls screen">↻ Load</button>
+  </div>
+  <details class="small" style="margin-top:4px;">
+    <summary class="muted">search options</summary>
+    <label>Conversation profile — or type a full name / ID <span class="muted">(saved per env)</span>
+      <input type="text" id="gkaProfile"></label>
+    <label><input type="checkbox" id="gkaExact"> Exact search (no query rewrite)</label>
+    <label><input type="checkbox" id="gkaUseConv"> Use the connected conversation as context</label>
+    <div class="muted">Project and location come from the Calls tab, "Call Dialogflow API as" from Settings.</div>
+  </details>
+  <div id="gkaStatus" class="small" style="margin-top:2px;"></div>
+  <div class="panel">
+    <div id="kaList" class="scroll"><span class="muted">No knowledge assist answers yet.</span></div>
+    <button id="kaJump" class="jump top" hidden>↑ New answer</button>
+  </div>
+</div>
+
+</div>
+</div>
+</div><!-- /viewLive -->
+</div>
+
+<!-- ===== SIMULATOR ===== -->
+<div id="pageSim" hidden>
+<!-- ══ SETTINGS ════════════════════════════════════════════ -->
+  <div class="overlay hidden" id="settings-overlay">
+    <div class="modal">
+      <h2>Simulator settings</h2>
+      <p class="sub">Only what is specific to the simulator. Environment, credentials and the connector URL are in the shared Settings at the top of the page.</p>
+
+      <div class="ssection">API</div>
+      <div class="srow">
+        <label>Dialogflow base URL</label>
+        <div>
+          <input type="text" id="s-df-base">
+          <div class="hint">Must match the region of the conversation profile.</div>
+        </div>
+      </div>
+      <div class="srow">
+        <label>API version</label>
+        <div>
+          <select id="s-api-ver">
+            <option value="/v2beta1">/v2beta1</option>
+            <option value="/v2">/v2</option>
+          </select>
+        </div>
+      </div>
+      <div class="srow">
+        <label>Quota project</label>
+        <div>
+          <input type="text" id="s-quota-project" placeholder="adtgcp-ent-dev-ccs-tlcm-fe10">
+          <div class="hint">Sent as <code>X-Goog-User-Project</code>. Leave blank to omit the header. Reset when you switch environment.</div>
+        </div>
+      </div>
+
+      <div class="ssection">UI connector</div>
+      <div class="srow">
+        <label>conversation_id in URL</label>
+        <div>
+          <select id="s-conv-id-mode">
+            <option value="last">Add when known — last segment</option>
+            <option value="full">Add when known — full resource name</option>
+            <option value="none">Never — token only</option>
+          </select>
+          <div class="hint">With no conversation known, the URL carries only the token. When added, it must
+            match the id the interpreter publishes under in Redis.</div>
+        </div>
+      </div>
+      <div class="ssection">Conversation</div>
+      <div class="srow">
+        <label>Language code</label>
+        <div>
+          <select id="s-lang">
+            <option value="en-US">en-US</option>
+            <option value="en-GB">en-GB</option>
+            <option value="en-IN">en-IN</option>
+            <option value="hi-IN">hi-IN</option>
+            <option value="es-ES">es-ES</option>
+            <option value="fr-FR">fr-FR</option>
+            <option value="de-DE">de-DE</option>
+            <option value="ja-JP">ja-JP</option>
+            <option value="pt-BR">pt-BR</option>
+          </select>
+        </div>
+      </div>
+      <div class="srow">
+        <label>Summary context size</label>
+        <div>
+          <input type="text" id="s-context-size">
+          <div class="hint">Number of messages to include when generating a summary.</div>
+        </div>
+      </div>
+
+      <div id="s-error" class="err-msg"></div>
+      <div class="modal-footer">
+        <button class="btn" id="btn-settings-cancel">Cancel</button>
+        <button class="btn btn-primary" id="btn-settings-save">Save &amp; close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SHELL ═══════════════════════════════════════════════ -->
+  <div class="shell">
+    <div class="topbar">
+      <h1>CCAI Call Simulator</h1>
+      <span class="sub">Customer + agent on one screen · no phone call needed</span>
+      <div class="topbar-right">
+        <div class="pill">
+          <div class="dot" id="conn-dot"></div><span id="conn-label">WS not connected</span>
+        </div>
+        <button class="btn-sm" id="btn-open-settings">⚙ Simulator settings</button>
+      </div>
+    </div>
+
+    <!-- sidebar -->
+    <div class="sidebar">
+
+      <div class="card">
+        <div class="card-title">Call setup</div>
+
+        <div class="field">
+          <label>Conversation profile resource name</label>
+          <input type="text" id="inp-profile" placeholder="projects/p/locations/l/conversationProfiles/id">
+        </div>
+        <button class="btn btn-full" id="btn-set-profile" style="margin-bottom:8px">Set &amp; check profile</button>
+        <div class="caps" id="caps"></div>
+
+        <div class="divider"></div>
+
+        <button class="btn btn-primary btn-full" id="btn-start-call" style="margin-bottom:6px">▶ Start call</button>
+        <button class="btn btn-danger btn-full" id="btn-end-call">■ End call</button>
+        <label class="check"><input type="checkbox" id="opt-sum-on-end" checked> Summarize before ending</label>
+        <label class="check"><input type="checkbox" id="opt-auto-ws" checked> Connect WS when the call starts</label>
+        <div class="hint" style="margin-top:6px">Start call creates the conversation and adds the customer and agent
+          participants. Messages are sent with <code>analyzeContent</code>, which runs the same Agent Assist flow a
+          live call does.</div>
+
+        <div class="divider"></div>
+
+        <div class="field">
+          <label>Resume an existing conversation</label>
+          <div class="msg-row">
+            <input type="text" id="inp-conv-existing" placeholder="projects/p/locations/l/conversations/id">
+            <button class="btn" id="btn-resume">Resume</button>
+          </div>
+          <div class="hint">Loads its participants and messages.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Live stream (UI connector)</div>
+        <div class="field">
+          <label>Conversation ID (optional)</label>
+          <input type="text" id="inp-ws-conv" placeholder="leave blank to connect with token only">
+          <div class="hint">Filled in when you start or resume a call. Paste a live call's id to watch it.</div>
+        </div>
+        <div class="btn-grid" style="margin-bottom:6px">
+          <button class="btn" id="btn-ws-connect">Connect WS</button>
+          <button class="btn" id="btn-ws-disconnect">Disconnect WS</button>
+        </div>
+        <button class="btn btn-full" id="btn-copy-url" style="margin-bottom:8px">Copy WS URL (Postman)</button>
+        <div class="meta">
+          <span class="meta-k">Status</span> <span class="meta-v" id="st-status">—</span>
+          <span class="meta-k">Bound conv</span> <span class="meta-v" id="st-conv">—</span>
+          <span class="meta-k">Frames</span> <span class="meta-v" id="st-frames">—</span>
+          <span class="meta-k">Transcripts</span> <span class="meta-v" id="st-turns">—</span>
+          <span class="meta-k">Notifications</span> <span class="meta-v" id="st-notifs">—</span>
+          <span class="meta-k">Last frame</span> <span class="meta-v" id="st-last">—</span>
+        </div>
+        <div class="hint" style="margin-top:6px">Shows what the Salesforce LWC would receive: transcripts go to the
+          Call panel, Agent Assist goes to the right. The ID token comes from the shared Settings and is refreshed on connect when needed.
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Session state</div>
+        <div class="meta">
+          <span class="meta-k">Project</span> <span class="meta-v" id="m-project">—</span>
+          <span class="meta-k">Location</span> <span class="meta-v" id="m-location">—</span>
+          <span class="meta-k">API ver</span> <span class="meta-v" id="m-apiver">—</span>
+          <span class="meta-k">Language</span> <span class="meta-v" id="m-lang">—</span>
+          <span class="meta-k">Profile</span> <span class="meta-v" id="m-profile">—</span>
+          <span class="meta-k">Conversation</span><span class="meta-v" id="m-conv">—</span>
+          <span class="meta-k">Customer</span> <span class="meta-v" id="m-user">—</span>
+          <span class="meta-k">Agent</span> <span class="meta-v" id="m-agent">—</span>
+          <span class="meta-k">Token</span> <span class="meta-v" id="m-token">—</span>
+          <span class="meta-k">WS token</span> <span class="meta-v" id="m-wstoken">—</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- main -->
+    <div class="main">
+
+      <div class="card">
+        <div class="card-title">
+          Call
+          <span class="right"><span class="chip" id="call-status">idle</span></span>
+        </div>
+        <div class="transcript" id="transcript">
+          <div class="empty">Start a call, then type as the customer or the agent, or play a script. Or connect the
+            WS to a live call to see its transcript here.</div>
+        </div>
+        <div class="composer">
+          <div>
+            <label>Customer</label>
+            <div class="msg-row">
+              <input type="text" id="inp-user-msg" placeholder="Customer says…">
+              <button class="btn" id="btn-send-user">Send</button>
+            </div>
+          </div>
+          <div>
+            <label>Agent</label>
+            <div class="msg-row">
+              <input type="text" id="inp-agent-msg" placeholder="Agent says…">
+              <button class="btn" id="btn-send-agent">Send</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          Scripted call
+          <span class="right" id="script-progress"></span>
+        </div>
+        <div class="hint" style="margin:0 0 8px;font-size:12px">Paste your transcript below, then press Play. Start each line with <code>C:</code> for customer or <code>A:</code> for agent.</div>
+        <div class="script-row" style="margin:0 0 8px">
+          <button class="btn" id="btn-script-clear">Clear</button>
+          <button class="btn" id="btn-script-sample">Use sample transcript</button>
+        </div>
+        <textarea id="script" style="min-height:220px" spellcheck="false" aria-label="Transcript to play"
+          placeholder="C: Hi, I'd like a quote for a security system.&#10;A: Sure, what can I help you protect today?&#10;C: My house."></textarea>
+        <div id="script-check" style="font-size:12px;margin-top:6px" aria-live="polite"></div>
+        <div id="script-issues" class="hint" style="white-space:pre-wrap;color:var(--warn)"></div>
+        <div class="hint">One turn per line, played top to bottom. If no call is active, Play starts one. Pause holds the call open; Resume continues with the next line.</div>
+        <div id="script-next" style="font-size:12px;margin-top:6px" aria-live="polite"></div>
+        <div class="script-row">
+          <button class="btn btn-primary" id="btn-play">▶ Play</button>
+          <button class="btn" id="btn-pause" disabled>❚❚ Pause</button>
+          <button class="btn" id="btn-stop" disabled>■ Stop</button>
+          <span style="font-size:11px;color:var(--text2)">Delay</span>
+          <input type="number" id="script-delay" value="3" min="0" step="0.5">
+          <span style="font-size:11px;color:var(--text2)">s</span>
+          <label class="check" style="margin-top:0"><input type="checkbox" id="script-end"> End call when
+            done</label>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <div class="card-title">Sentiment</div>
+          <div class="sent-grid">
+            <div class="sent-stat">
+              <div class="k">Customer latest</div>
+              <div class="v" id="sent-latest">—</div>
+            </div>
+            <div class="sent-stat">
+              <div class="k">Agent latest</div>
+              <div class="v" id="sent-agent">—</div>
+            </div>
+          </div>
+          <div class="sent-strip" id="sent-strip"></div>
+          <div class="hint" id="sent-hint"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            Summary
+            <span class="right"><button class="btn-sm" id="btn-summary">Generate now</button></span>
+          </div>
+          <div id="sum-panel">
+            <div class="empty">Generated when the call ends, or on demand.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          Event log
+          <span class="right"><button class="btn-sm" id="btn-clear-log">Clear</button></span>
+        </div>
+        <div class="log" id="log">
+          <div class="log-entry log-placeholder">Waiting for events…</div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- right: agent assist -->
+    <div class="aside">
+
+      <div class="card">
+        <div class="card-title">
+          AI coach · actions
+          <span class="right" id="coach-meta">—</span>
+        </div>
+        <div id="coach-panel">
+          <div class="empty">Next best actions and suggested responses appear here.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          Agent assist suggestions
+          <span class="right" id="sug-count">—</span>
+        </div>
+        <div class="sug-panel" id="sug-panel">
+          <div class="empty">Suggestions appear here as the conversation goes on.</div>
+        </div>
+        <div class="divider"></div>
+        <div class="msg-row">
+          <input type="text" id="inp-knowledge" placeholder="Search knowledge base…">
+          <button class="btn" id="btn-search">Search</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span style="white-space:nowrap">Assist notifications</span>
+          <span class="right" style="white-space:nowrap">
+            <select class="compact" id="notif-filter">
+              <option value="all">All</option>
+              <option value="coach">AI coach</option>
+              <option value="knowledge">Knowledge assist</option>
+              <option value="faq">FAQ &amp; articles</option>
+              <option value="smart">Smart reply</option>
+              <option value="summary">Summary</option>
+              <option value="event">Call events</option>
+              <option value="error">Errors</option>
+              <option value="other">Other</option>
+            </select>
+            <span id="notif-count">0</span>
+            <button class="btn-sm" id="btn-clear-notifs">Clear</button>
+          </span>
+        </div>
+        <div class="notif-feed" id="notif-feed">
+          <div class="empty">Every Agent Assist notification from the socket (and from analyzeContent) lands here,
+            newest first.</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// SHARED: environment + auth + connector URL, used by every tab.
+//   refresh token -> Google access token -> ID token   (connector WebSocket)
+//                                        -> SA access token (Dialogflow API)
+// Tabs never touch credentials; they call Shared.* and get a token for the selected env.
+// ============================================================================
+const Shared = (() => {
+  const $ = id => document.getElementById(id);
+  const LS = {
+    get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+    del: k => { try { localStorage.removeItem(k); } catch {} },
+  };
+  const fmtTime = d => d.toLocaleTimeString([], { hour12: false });
+
+  // Remember connection inputs between page loads (best effort)
+  ["url", "params", "tokenParam", "convParam"].forEach(f => {
+    const v = LS.get("tv_" + f);
+    if (v !== null) $(f).value = v;
+    $(f).addEventListener("change", () => LS.set("tv_" + f, $(f).value));
+  });
+
+  // Non-secret per-env config: each audience (env base URL) is minted by its own service account.
+  const ENVS = {
+    dev: { label: "dev",      sa: "adtgcp-ccs-dev-insight-sa@adtgcp-ent-dev-ccs-tlcm-fe10.iam.gserviceaccount.com", aud: "https://dev.agentassist.adt.com" },
+    tst: { label: "QA / tst", sa: "adtgcp-ccs-tst-insight-sa@adtgcp-ent-tst-ccs-tlcm-8143.iam.gserviceaccount.com", aud: "https://test.agentassist.adt.com" },
+    prd: { label: "prod",     sa: "adtgcp-ccs-prd-insight-sa@adtgcp-ent-prd-ccs-nsght-f9f1.iam.gserviceaccount.com", aud: "https://agentassist.adt.com" },
+  };
+  const CREDS = ["clientId", "clientSecret", "refreshToken"];
+
+  let accessTok = null;      // { token, exp } — cached Google access token (~1h)
+  let fetching = null;       // { key, promise } — in-flight ID token, shared by all callers for the same env
+  const saAccessToks = {};   // service account -> { token, exp }
+
+  // TEMPORARY defaults — remove before sharing or committing this file
+ 
+
+  // Secrets stay only in the inputs unless "remember" is ticked; unticking wipes them from storage
+  $("rememberCreds").checked = LS.get("tv_rememberCreds") === "1";
+  if ($("rememberCreds").checked) CREDS.forEach(f => { const v = LS.get("tv_" + f); if (v !== null) $(f).value = v; });
+  // Remembered values win; defaults only fill fields that are still empty
+  CREDS.forEach(f => { if (!$(f).value.trim() && DEFAULT_CREDS[f]) $(f).value = DEFAULT_CREDS[f]; });
+  function saveCreds() {
+    const keep = $("rememberCreds").checked;
+    LS.set("tv_rememberCreds", keep ? "1" : "0");
+    CREDS.forEach(f => keep ? LS.set("tv_" + f, $(f).value) : LS.del("tv_" + f));
+  }
+  CREDS.forEach(f => $(f).addEventListener("change", () => {
+    accessTok = null;
+    Object.keys(saAccessToks).forEach(k => delete saAccessToks[k]);
+    saveCreds();
+  }));
+  $("rememberCreds").addEventListener("change", saveCreds);
+  $("autoToken").checked = LS.get("tv_autoToken") !== "0";
+  $("autoToken").addEventListener("change", () => LS.set("tv_autoToken", $("autoToken").checked ? "1" : "0"));
+  $("dfIdentity").value = LS.get("tv_dfIdentity") || "sa";
+  $("dfIdentity").addEventListener("change", () => LS.set("tv_dfIdentity", $("dfIdentity").value));
+
+  // ---- Environment ----
+  const envListeners = [];   // fn({ env, switched }) — run after the env is applied
+  const envGuards = [];      // fn() -> false to refuse the switch (e.g. a simulated call is running)
+  Object.entries(ENVS).forEach(([k, e]) => $("env").append(new Option(e.label, k)));
+  $("env").value = ENVS[LS.get("tv_env")] ? LS.get("tv_env") : "dev";
+  let currentEnv = $("env").value;
+  $("env").addEventListener("change", () => {
+    if (!envGuards.every(fn => fn() !== false)) { $("env").value = currentEnv; return; }
+    currentEnv = $("env").value;
+    LS.set("tv_env", currentEnv);
+    applyEnv(true);
+  });
+  ["sa", "aud"].forEach(f => $(f).addEventListener("input", () => updateTokenStatus()));
+
+  function applyEnv(switched) {
+    const e = ENVS[currentEnv];
+    $("sa").value = e.sa;
+    $("aud").value = e.aud;
+    if (!$("url").value.trim()) $("url").value = "wss://" + new URL(e.aud).host + "/ws";
+    else if (switched) swapWsHost(e);
+    updateTokenStatus();
+    envListeners.forEach(fn => fn({ env: currentEnv, switched }));
+    renderInfo();
+  }
+
+  // If the socket URL is on one of the env hosts, move it to the new env's host (path/query kept)
+  function swapWsHost(e) {
+    try {
+      const u = new URL($("url").value.trim());
+      const known = Object.values(ENVS).map(x => new URL(x.aud).host);
+      if (!known.includes(u.host)) return;
+      u.host = new URL(e.aud).host;
+      $("url").value = u.toString();
+      LS.set("tv_url", $("url").value);
+    } catch {}
+  }
+
+  // One-line recap next to "Settings" so it's still useful when collapsed
+  const tabStatus = {};
+  function setTabStatus(tab, text) { tabStatus[tab] = text; renderInfo(); }
+  function renderInfo() {
+    $("settingsInfo").textContent = "— " + [ENVS[currentEnv].label,
+      ...Object.entries(tabStatus).map(([t, s]) => `${t}: ${s}`)].join(" · ");
+  }
+
+  // ---- Tokens ----
+  function jwtPayload(t) {
+    try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch { return null; }
+  }
+
+  // Refetch when there's no token, it's for another audience, or it has < 2 min left
+  function needsFreshToken() {
+    const p = jwtPayload($("params").value.trim());
+    if (!p || !p.exp) return true;
+    if (p.aud && p.aud !== $("aud").value.trim()) return true;
+    return p.exp * 1000 - Date.now() < 120000;
+  }
+
+  // Countdown in the tab bar. Computed from the token's exp each tick, so it stays right
+  // after the laptop sleeps or the tab is throttled.
+  function renderTokenTimer() {
+    const box = $("tokenTimer");
+    const show = (text, cls) => { box.textContent = text; box.className = cls; };
+    if (fetching) return show("Token: fetching…", "");
+    const raw = $("params").value.trim(), p = jwtPayload(raw);
+    if (!raw) return show("Token: none yet", "");
+    if (!p || !p.exp) return show("Token: expiry unknown", "");
+    if (p.aud && p.aud !== $("aud").value.trim()) return show("Token: for another environment", "warn");
+    const s = Math.floor((p.exp * 1000 - Date.now()) / 1000);
+    if (s <= 0) return show("Token expired", "bad");
+    const two = n => String(n).padStart(2, "0"), h = Math.floor(s / 3600);
+    const left = (h ? h + ":" : "") + two(Math.floor(s % 3600 / 60)) + ":" + two(s % 60);
+    show("Token expires in " + left, s < 120 ? "bad" : s < 600 ? "warn" : "ok");
+  }
+  setInterval(renderTokenTimer, 1000);
+
+  function updateTokenStatus(msg) {
+    renderTokenTimer();
+    const st = $("tokenStatus");
+    if (msg) { st.textContent = msg; return; }
+    const raw = $("params").value.trim();
+    const p = jwtPayload(raw);
+    if (!p || !p.exp) { st.textContent = raw ? "token set (not a JWT)" : "no token"; return; }
+    const env = Object.values(ENVS).find(e => e.aud === p.aud);
+    const who = (env ? env.label : p.aud || "?") + (p.email ? " · " + p.email : "");
+    const mins = Math.round((p.exp * 1000 - Date.now()) / 60000);
+    const wrong = p.aud && p.aud !== $("aud").value.trim() ? " — different env, will refetch" : "";
+    st.textContent = mins > 0
+      ? `token for ${who}, expires ${fmtTime(new Date(p.exp * 1000))} (${mins} min)${wrong}`
+      : `token for ${who} expired${wrong}`;
+  }
+  setInterval(() => { if (!fetching) updateTokenStatus(); }, 30000);
+  $("params").addEventListener("input", () => updateTokenStatus());
+
+  async function getAccessToken(force) {
+    if (!force && accessTok && accessTok.exp - Date.now() > 60000) return accessTok.token;
+    const [client_id, client_secret, refresh_token] = CREDS.map(f => $(f).value.trim());
+    if (!client_id || !client_secret || !refresh_token) throw new Error("client ID, client secret and refresh token are required");
+    const r = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      // Plain string body, not a URLSearchParams object: some hosts proxy fetch through
+      // postMessage, which can't clone URLSearchParams ("could not be cloned")
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id, client_secret, refresh_token, grant_type: "refresh_token" }).toString(),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.access_token) throw new Error("OAuth: " + (j.error_description || j.error || "HTTP " + r.status));
+    accessTok = { token: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
+    return accessTok.token;
+  }
+
+  async function mintIdToken(accessToken, sa, audience) {
+    const r = await fetch(`https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${sa}:generateIdToken`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
+      body: JSON.stringify({ audience, includeEmail: true }),
+    });
+    const j = await r.json().catch(() => ({}));
+    return { ok: r.ok && !!j.token, status: r.status, j };
+  }
+
+  // Both tabs share one in-flight request. It is tied to the SA + audience it started with,
+  // so switching env mid-fetch can never hand the old env's token to the new one.
+  function fetchIdToken() {
+    const sa = $("sa").value.trim(), aud = $("aud").value.trim();
+    const key = sa + "|" + aud;
+    if (fetching && fetching.key === key) return fetching.promise;
+    const isCurrent = () => $("sa").value.trim() + "|" + $("aud").value.trim() === key;
+    const job = { key };
+    fetching = job;
+    job.promise = (async () => {
+      if (!sa || !aud) throw new Error("service account and audience are required");
+      updateTokenStatus("fetching token…");
+      let res = await mintIdToken(await getAccessToken(), sa, aud);
+      // cached access token revoked/expired early: get a new one and try once more
+      if (res.status === 401) res = await mintIdToken(await getAccessToken(true), sa, aud);
+      if (!res.ok) throw new Error("generateIdToken: " + ((res.j.error && res.j.error.message) || "HTTP " + res.status));
+      if (!isCurrent()) throw new Error("environment changed while fetching the token");
+      $("params").value = res.j.token;
+      return res.j.token;
+    })().finally(() => { if (fetching === job) { fetching = null; updateTokenStatus(); } });
+    return job.promise;
+  }
+
+  // What a tab calls before opening a socket: refreshes the ID token only when it has to
+  async function ensureIdToken() {
+    if (!$("autoToken").checked || !needsFreshToken()) return;
+    try { await fetchIdToken(); }
+    catch (e) { updateTokenStatus("✗ " + e.message); throw e; }
+  }
+  const willFetchToken = () => $("autoToken").checked && needsFreshToken();
+
+  $("fetchTokenBtn").onclick = () => fetchIdToken().catch(e => updateTokenStatus("✗ " + e.message));
+
+  // Access token for the env's service account (same TokenCreator permission as generateIdToken)
+  async function saAccessToken(force) {
+    const sa = $("sa").value.trim();
+    const c = saAccessToks[sa];
+    if (!force && c && c.exp - Date.now() > 60000) return c.token;
+    const r = await fetch(`https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${sa}:generateAccessToken`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + await getAccessToken(force) },
+      body: JSON.stringify({ scope: ["https://www.googleapis.com/auth/cloud-platform"], lifetime: "3600s" }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.accessToken) throw new Error("generateAccessToken: " + ((j.error && j.error.message) || "HTTP " + r.status));
+    saAccessToks[sa] = { token: j.accessToken, exp: Date.parse(j.expireTime) || Date.now() + 3600e3 };
+    return j.accessToken;
+  }
+  // Token for Dialogflow API calls, honouring "Call Dialogflow API as"
+  const dfToken = force => $("dfIdentity").value === "user" ? getAccessToken(force) : saAccessToken(force);
+
+  // Default project = the service account's own project (…@<project>.iam.gserviceaccount.com)
+  function saProject(sa) { const m = /@([^.]+)\.iam\.gserviceaccount\.com$/.exec(sa || ""); return m ? m[1] : ""; }
+
+  // ---- Connector WebSocket URL ----
+  const tokenParamName = () => $("tokenParam").value.trim() || "params";
+  function buildWsUrl(conv) {
+    const u = new URL($("url").value.trim().replace(/^http(s?):\/\//i, "ws$1://"));
+    const tok = $("params").value.trim();
+    if (tok) u.searchParams.set(tokenParamName(), tok);
+    if (conv) u.searchParams.set($("convParam").value.trim() || "conversation_id", conv);
+    return u.toString();
+  }
+  function maskWsUrl(url) {
+    const u = new URL(url), k = tokenParamName(), v = u.searchParams.get(k);
+    if (v) u.searchParams.set(k, v.slice(0, 8) + "…");
+    return u.toString();
+  }
+
+  return {
+    $, LS, ENVS, saProject, jwtPayload, updateTokenStatus,
+    env: () => currentEnv,
+    idToken: () => $("params").value.trim(),
+    identityLabel: () => $("dfIdentity").value === "user" ? "auto · my OAuth token" : "auto · service account",
+    hasWsUrl: () => !!$("url").value.trim(),
+    willFetchToken, ensureIdToken, getAccessToken, dfToken,
+    buildWsUrl, maskWsUrl, setTabStatus,
+    onEnv: fn => envListeners.push(fn),
+    guardEnv: fn => envGuards.push(fn),
+    init: () => applyEnv(false),   // called once, after every tab has registered
+  };
+})();
+</script>
+
+<script>
+// ============================================================================
+// TRANSCRIPT VIEWER (Live transcript + Calls tabs)
+// ============================================================================
+(() => {
+const { $, LS, saProject, dfToken } = Shared;   // env + auth live in the shared block
+
+if (LS.get("tv_conv") !== null) $("conv").value = LS.get("tv_conv");
+$("conv").addEventListener("change", () => LS.set("tv_conv", $("conv").value));
+
+let ws = null;
+let manualClose = false;
+let connectSeq = 0;
+let retry = 0;
+let retryTimer = null;
+const turns = new Map();   // message name -> turn; dedupes history vs live overlap
+let endedAt = null;
+let otherCount = 0;
+
+function setStatus(s) { $("status").textContent = s; Shared.setTabStatus("viewer", s); }
+
+async function connect(isRetry = false) {
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  clearTimeout(retryTimer);
+  manualClose = false;
+  const seq = ++connectSeq;
+
+  if (Shared.willFetchToken()) {
+    setStatus("fetching token…");
+    try { await Shared.ensureIdToken(); }
+    catch (e) {
+      if (seq !== connectSeq || manualClose) return;
+      // a reconnect keeps backing off (network blip); a first connect with bad creds stops
+      if (isRetry && $("autoRe").checked) scheduleReconnect("token error");
+      else setStatus("token error — not connected");
+      return;
+    }
+    // Disconnect clicked, or another Connect started, while the token was being fetched
+    if (manualClose || seq !== connectSeq || (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING))) return;
+  }
+
+  let url;
+  try { url = Shared.buildWsUrl($("conv").value.trim()); } catch (e) { setStatus("bad URL"); return; }
+
+  setStatus("connecting…");
+  // Handlers ignore a socket that has been replaced (e.g. "Open" on another call),
+  // so a late close from the old one can't null the new one or trigger a reconnect.
+  const sock = ws = new WebSocket(url);
+  // fills anything the socket's history missed (e.g. turns that landed between history read and subscribe)
+  if ($("dfMsgOnConnect").checked) loadDfMessages();
+
+  sock.onopen = () => { if (ws !== sock) return; retry = 0; setStatus("connected " + new Date().toLocaleTimeString()); };
+
+  sock.onmessage = ev => {
+    if (ws !== sock) return;
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch { logOther(ev.data); return; }
+    handle(msg);
+  };
+
+  sock.onerror = () => { if (ws === sock) setStatus("error"); };
+
+  sock.onclose = ev => {
+    if (ws !== sock) return;
+    setStatus(`closed (${ev.code}${ev.reason ? " " + ev.reason : ""})`);
+    ws = null;
+    if (!manualClose && $("autoRe").checked) scheduleReconnect(`closed (${ev.code})`);
+  };
+}
+
+function scheduleReconnect(why) {
+  const delay = Math.min(30000, 1000 * 2 ** retry++);
+  setStatus(`${why} — reconnecting in ${delay / 1000}s`);
+  retryTimer = setTimeout(() => connect(true), delay);
+}
+
+function disconnect() {
+  manualClose = true;
+  clearTimeout(retryTimer);
+  if (ws) {
+    const s = ws;
+    ws = null;  // detach first so its close event is ignored
+    s.close(1000, "client disconnect");
+    setStatus("disconnected");
+  }
+}
+
+function handle(msg) {
+  // Full history on (re)connect
+  if (msg.type === "HISTORY_BATCH" && Array.isArray(msg.turns)) {
+    msg.turns.forEach(addTurn);
+    // A summary may be replayed inside the batch (as a turn or a top-level field)
+    if (findSummary(msg)) renderSummary(findSummary(msg), msg);
+    msg.turns.forEach(t => { const s = findSummary(t); if (s) renderSummary(s, t); });
+    // Coach / knowledge assist notifications may be replayed too
+    msg.turns.forEach(handleAssist);
+    render();
+    return;
+  }
+
+  // AI coach and knowledge assist arrive as agent-assist notifications:
+  // data.suggestionResults[].generateSuggestionsResponse / suggestKnowledgeAssistResponse
+  const assist = handleAssist(msg);
+
+  // End-of-call summary, published on CONVERSATION_FINISHED
+  const sum = findSummary(msg);
+  if (sum) { renderSummary(sum, msg); logOther(msg); return; }
+  if (assist) { logOther(msg); return; }
+
+  if (typeTag(msg).includes("CONVERSATION_FINISHED")) {
+    endedAt = new Date(msg.publish_time || msg.ack_time || Date.now());
+    setStatus("call ended — waiting for summary");
+    render();
+    logOther(msg);
+    return;
+  }
+  // Live turn: either the event envelope or a bare payload
+  if (extractPayload(msg)) {
+    addTurn(msg);
+    render();
+    return;
+  }
+  logOther(msg);
+}
+
+function typeTag(m) {
+  return [m && m.type, m && m.data && m.data.type, m && m.data_type].filter(Boolean).join(" ").toUpperCase();
+}
+
+// Real shape: data.suggestionResults[].suggestConversationSummaryResponse.summary
+// The other paths are kept as fallbacks in case the interpreter unwraps it.
+function findSummary(m) {
+  if (!m || typeof m !== "object") return null;
+
+  const results = (m.data && m.data.suggestionResults) || m.suggestionResults;
+  if (Array.isArray(results)) {
+    for (const r of results) {
+      const s = r && r.suggestConversationSummaryResponse && r.suggestConversationSummaryResponse.summary;
+      if (s && (s.text || s.textSections)) return s;
+    }
+  }
+
+  const candidates = [
+    m.summary,
+    m.data && m.data.summary,
+    m.summaryPayload, m.data && m.data.summaryPayload,
+    m.suggestConversationSummaryResponse && m.suggestConversationSummaryResponse.summary,
+    m.data && m.data.suggestConversationSummaryResponse && m.data.suggestConversationSummaryResponse.summary,
+    m.suggestion && m.suggestion.conversationSummarySuggestion,
+  ];
+  for (const c of candidates) {
+    if (typeof c === "string" && c.trim()) return { text: c };
+    if (c && typeof c === "object" && (c.text || c.textSections)) return c;
+  }
+  return null;
+}
+
+function renderSummary(sum, evt) {
+  $("summaryBox").style.display = "";
+  const dl = $("summarySections");
+  dl.textContent = "";
+  const sections = sum.textSections || {};
+  const keys = Object.keys(sections);
+
+  // text is just the sections flattened, so show one or the other, not both
+  $("summaryText").textContent = keys.length ? "" : (sum.text || "");
+
+  // Put the prose section last; the short fields read better as a header block
+  keys.sort((a, b) => (a === "Call Summary") - (b === "Call Summary"));
+  for (const k of keys) {
+    const dt = document.createElement("dt"); dt.textContent = k;
+    const dd = document.createElement("dd");
+    dd.textContent = typeof sections[k] === "string" ? sections[k] : JSON.stringify(sections[k]);
+    dl.append(dt, dd);
+  }
+  const ts = (evt && (evt.publish_time || evt.ack_time)) || new Date().toISOString();
+  $("summaryTime").textContent = fmt(new Date(ts));
+}
+
+// ---- AI coach + knowledge assist (right column) ----------------------------
+// Both arrive as agent-assist-notifications-event:
+//   data.suggestionResults[].generateSuggestionsResponse.generatorSuggestionAnswers[].generatorSuggestion.agentCoachingSuggestion
+//   data.suggestionResults[].suggestKnowledgeAssistResponse.knowledgeAssistAnswer
+// The interpreter also sends the same result as data.suggestionResult (singular), so
+// everything is looked up anywhere in the event and de-duplicated by answerRecord.
+function findAll(o, key, out = [], depth = 0) {
+  if (!o || typeof o !== "object" || depth > 12) return out;
+  const snake = key.replace(/[A-Z]/g, c => "_" + c.toLowerCase());
+  for (const k of Object.keys(o)) {
+    if (k === key || k === snake) out.push(o[k]);
+    else findAll(o[k], key, out, depth + 1);
+  }
+  return out;
+}
+const g = (o, k) => o ? (o[k] !== undefined ? o[k] : o[k.replace(/[A-Z]/g, c => "_" + c.toLowerCase())]) : undefined;
+const list = v => Array.isArray(v) ? v : (v ? [v] : []);
+const evtTime = evt => new Date((evt && (evt.publish_time || evt.ack_time)) || Date.now());
+
+let coach = null;          // { c, time, latestMessage } — newest coach suggestion
+const kaItems = [];        // { a, time, latestMessage }, newest first
+const kaSeen = new Set();  // answerRecord (or query|answer) already shown
+
+function handleAssist(evt) {
+  if (!evt || typeof evt !== "object") return false;
+  let hit = false;
+  const t = evtTime(evt);
+
+  // Coach: take latestMessage from the generateSuggestionsResponse wrapper when present
+  const gens = findAll(evt, "generateSuggestionsResponse");
+  const coachFound = gens.length
+    ? gens.flatMap(w => findAll(w, "agentCoachingSuggestion").map(c => ({ c, latestMessage: g(w, "latestMessage") })))
+    : findAll(evt, "agentCoachingSuggestion").map(c => ({ c, latestMessage: "" }));
+  coachFound.forEach(x => {
+    hit = true;
+    // history replays aren't in order: never let an older suggestion replace a newer one
+    if (!coach || t.getTime() >= coach.time.getTime()) coach = { c: x.c, time: t, latestMessage: x.latestMessage };
+  });
+
+  // Knowledge assist: same idea with suggestKnowledgeAssistResponse
+  const kas = findAll(evt, "suggestKnowledgeAssistResponse");
+  const kaFound = kas.length
+    ? kas.flatMap(w => findAll(w, "knowledgeAssistAnswer").map(a => ({ a, latestMessage: g(w, "latestMessage") })))
+    : findAll(evt, "knowledgeAssistAnswer").map(a => ({ a, latestMessage: "" }));
+  kaFound.forEach(x => {
+    hit = true;
+    const ans = g(x.a, "suggestedQueryAnswer") || {};
+    const key = g(x.a, "answerRecord") || (g(g(x.a, "suggestedQuery"), "queryText") + "|" + g(ans, "answerText"));
+    if (kaSeen.has(key)) return;
+    kaSeen.add(key);
+    kaItems.push({ a: x.a, time: t, latestMessage: x.latestMessage });
+  });
+
+  if (hit) renderAssist();
+  return hit;
+}
+
+function el(tag, text, attrs) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (attrs) Object.assign(e, attrs);
+  return e;
+}
+
+// Text with bare URLs turned into links (displayDetails carries the SOP / knowledge article URL)
+function linkify(text) {
+  const div = el("div", undefined, { style: "white-space:pre-wrap; margin-top:4px;", className: "small" });
+  String(text).split(/(https?:\/\/\S+)/g).forEach(part => {
+    if (/^https?:\/\//.test(part)) div.append(el("a", part, { href: part, target: "_blank", rel: "noopener" }));
+    else if (part) div.append(document.createTextNode(part));
+  });
+  return div;
+}
+
+// Knowledge assist answers come back as light markdown: render **bold**, keep line breaks
+function mdLite(text) {
+  const div = el("div", undefined, { style: "white-space:pre-wrap; margin-top:4px;" });
+  String(text).split(/(\*\*[^*]+\*\*)/g).forEach(part => {
+    if (/^\*\*[^*]+\*\*$/.test(part)) div.append(el("strong", part.slice(2, -2)));
+    else if (part) div.append(document.createTextNode(part));
+  });
+  return div;
+}
+
+// "after: <the transcript line that triggered this>", using latestMessage -> turns map
+function triggerLine(latestMessage) {
+  if (!latestMessage) return "";
+  const t = turns.get(latestMessage);
+  if (!t) return "after message …/" + latestMessage.split("/").pop();
+  return `after ${ROLE[t.role] || t.role} ${fmt(t.time)}: “${t.text.length > 90 ? t.text.slice(0, 90) + "…" : t.text}”`;
+}
+
+// ---- Auto-scroll for the transcript / coach / knowledge assist panels ---------
+// Follows new content while you're at the "live" edge (bottom for the transcript,
+// top for newest-first lists). Scroll away to read and it stays put, showing a jump button.
+// Renders rebuild the DOM, which resets scrollTop, so the position is saved and restored.
+function makeFollow(boxId, edge, jumpId, { snapOnChange = false } = {}) {
+  const box = $(boxId), jump = jumpId ? $(jumpId) : null;
+  let lastKey, snap = null;
+  const atEdge = () => edge === "bottom"
+    ? box.scrollHeight - box.scrollTop - box.clientHeight < 40
+    : box.scrollTop < 40;
+  const toEdge = () => { box.scrollTop = edge === "bottom" ? box.scrollHeight : 0; if (jump) jump.hidden = true; };
+  box.addEventListener("scroll", () => { if (jump && atEdge()) jump.hidden = true; });
+  if (jump) jump.onclick = toEdge;
+  return {
+    toEdge,
+    // key: anything that changes when there is genuinely new content
+    begin(key) {
+      snap = { stick: atEdge(), top: box.scrollTop, h: box.scrollHeight, changed: key !== lastKey };
+      lastKey = key;
+    },
+    end() {
+      if (!snap) return;
+      if (snap.stick || (snap.changed && snapOnChange)) toEdge();
+      else {
+        // newest-first: content was added above you, so shift down by its height to keep your place
+        box.scrollTop = snap.top + (edge === "top" && snap.changed ? box.scrollHeight - snap.h : 0);
+        if (snap.changed && jump) jump.hidden = false;
+      }
+      snap = null;
+    },
+  };
+}
+const followRows = makeFollow("rowsBox", "bottom", "rowsJump");
+const followCoach = makeFollow("coachBody", "top", null, { snapOnChange: true });  // only the newest is shown, so jump to its top
+const followKa = makeFollow("kaList", "top", "kaJump");
+
+function renderAssist() {
+  followCoach.begin(coach && coach.c); renderCoach(); followCoach.end();
+  followKa.begin(kaItems.length); renderKnowledge(); followKa.end();
+}
+
+function renderCoach() {
+  const body = $("coachBody");
+  body.textContent = "";
+  if (!coach) {
+    $("coachTime").textContent = ""; $("coachFor").textContent = "";
+    body.append(el("span", "No coach suggestions yet.", { className: "muted" }));
+    return;
+  }
+  const c = coach.c;
+  const instr = list(g(c, "applicableInstructions"));
+  // sources.instructionIndexes point into applicableInstructions
+  const from = s => list(g(s, "instructionIndexes")).map(i => g(instr[i], "displayName")).filter(Boolean);
+  // duplicateCheckResult lists earlier answer records this suggestion repeats
+  const repeat = x => list(g(g(x, "duplicateCheckResult"), "duplicateSuggestions")).length > 0;
+  const actions = list(g(c, "agentActionSuggestions")).map(a => ({ text: g(a, "agentAction"), from: from(g(a, "sources")), repeat: repeat(a) }));
+  const responses = list(g(c, "sampleResponses")).map(r => ({ text: g(r, "responseText"), from: from(g(r, "sources")), repeat: repeat(r) }));
+  const system = list(g(c, "systemActionSuggestions")).map(s => ({ text: g(s, "systemAction"), from: from(g(s, "sources")), repeat: repeat(s) }))
+    .filter(s => s.text && s.text.trim().toUpperCase() !== "N/A");
+
+  function section(title, items) {
+    items = items.filter(i => i.text);
+    if (!items.length) return;
+    body.append(el("div", title, { style: "font-weight:600; margin-top:6px;" }));
+    const ul = el("ul", undefined, { style: "margin:4px 0; padding-left:20px;" });
+    items.forEach(i => {
+      const li = el("li", i.text, { style: "margin-bottom:4px;" });
+      const meta = [i.from.length ? i.from.join(", ") : "", i.repeat ? "shown before" : ""].filter(Boolean).join(" · ");
+      if (meta) li.append(el("div", meta, { className: "small muted" }));
+      ul.append(li);
+    });
+    body.append(ul);
+  }
+  section("Next best actions", actions);
+  section("Suggested responses", responses);
+  section("System actions", system);
+
+  // Instructions: collapsed by name; open for condition, steps and the SOP link
+  if (instr.length) {
+    body.append(el("div", "Instructions matched", { style: "font-weight:600; margin-top:6px;" }));
+    instr.forEach(i => {
+      const d = el("details", undefined, { style: "margin:2px 0;" });
+      d.append(el("summary", (g(i, "displayName") || "Instruction") + (repeat(i) ? "  (shown before)" : "")));
+      const box = el("div", undefined, { style: "margin:4px 0 6px 16px;" });
+      if (g(i, "condition")) box.append(el("div", "When: " + g(i, "condition"), { className: "small" }));
+      if (g(i, "agentAction")) box.append(el("div", g(i, "agentAction"), { style: "white-space:pre-wrap; margin-top:4px;" }));
+      if (g(i, "displayDetails")) box.append(linkify(g(i, "displayDetails")));
+      const meta = [g(i, "triggeringEvent"), g(i, "instructionSource")].filter(Boolean).join(" · ");
+      if (meta) box.append(el("div", meta, { className: "small muted", style: "font-family:monospace; margin-top:4px;" }));
+      d.append(box);
+      body.append(d);
+    });
+  }
+  if (!body.childNodes.length) body.append(el("div", "(coach returned nothing for this turn)", { className: "muted" }));
+
+  $("coachTime").textContent = fmt(coach.time);
+  $("coachFor").textContent = triggerLine(coach.latestMessage);
+}
+
+function renderKnowledge() {
+  const box = $("kaList");
+  box.textContent = "";
+  $("kaCount").textContent = kaItems.length;
+  if (!kaItems.length) { box.append(el("span", "No knowledge assist answers yet.", { className: "muted" })); return; }
+
+  // newest first by publish time (history replays arrive out of order)
+  [...kaItems].sort((x, y) => y.time - x.time).forEach((item, idx) => {
+    if (item.search) { box.append(renderSearchItem(item, idx)); return; }
+    const a = item.a;
+    const q = g(a, "suggestedQuery") || {};
+    const ans = g(a, "suggestedQueryAnswer") || {};
+    const entry = el("div", undefined, { style: "padding:6px 0;" + (idx ? " border-top:1px solid;" : "") });
+
+    const head = el("div");
+    head.append(el("span", fmt(item.time) + "  ", { style: "font-family:monospace;" }),
+      el("strong", g(q, "queryText") ? "Q: " + g(q, "queryText") : "(no query)"));
+    entry.append(head);
+    const trig = triggerLine(item.latestMessage);
+    if (trig) entry.append(el("div", trig, { className: "small muted" }));
+
+    entry.append(g(ans, "answerText") ? mdLite(g(ans, "answerText")) : el("div", "(no answer)", { className: "muted" }));
+
+    // where the answer came from: generative snippets, an FAQ, or a playbook
+    const snippets = list(g(g(ans, "generativeSource"), "snippets"));
+    if (snippets.length) {
+      const ul = el("ul", undefined, { style: "margin:4px 0; padding-left:20px;", className: "small" });
+      snippets.forEach(sn => {
+        const li = el("li");
+        const uri = g(sn, "uri") || "";
+        const label = g(sn, "title") || uri || "source";
+        if (/^https?:\/\//i.test(uri)) li.append(el("a", label, { href: uri, target: "_blank", rel: "noopener", title: g(sn, "text") || "" }));
+        else li.append(el("span", label, { title: g(sn, "text") || "" }));
+        ul.append(li);
+      });
+      entry.append(ul);
+    }
+    const faq = g(ans, "faqSource");
+    if (faq && g(faq, "question")) entry.append(el("div", "Source: FAQ — " + g(faq, "question"), { className: "small", style: "margin-top:4px;" }));
+    const pb = g(g(ans, "playbookSource"), "playbook");
+    if (pb) entry.append(el("div", "Source: playbook …/" + pb.split("/").slice(-3).join("/"), { className: "small muted", style: "margin-top:4px;", title: pb }));
+
+    // debug: query score, latency per step, context ingestion status
+    const dbg = g(a, "knowledgeAssistDebugInfo");
+    const lat = list(g(g(dbg, "serviceLatency"), "internalServiceLatencies"));
+    const ing = list(g(g(dbg, "ingestedContextReferenceDebugInfo"), "ingestedParametersDebugInfo"));
+    if (g(q, "score") !== undefined || lat.length || ing.length) {
+      const d = el("details", undefined, { className: "small", style: "margin-top:4px;" });
+      d.append(el("summary", "debug", { className: "muted" }));
+      const lines = [];
+      if (g(q, "score") !== undefined) lines.push("query score " + Number(g(q, "score")).toFixed(3));
+      lat.forEach(l => lines.push(g(l, "step") + " " + Math.round(Number(g(l, "latencyMs"))) + " ms"));
+      ing.forEach(p => lines.push(g(p, "parameter") + ": " + String(g(p, "ingestionStatus") || "").replace("INGESTION_STATUS_", "")));
+      if (g(a, "answerRecord")) lines.push("answerRecord …/" + g(a, "answerRecord").split("/").pop());
+      d.append(el("div", lines.join("\n"), { style: "white-space:pre-wrap; font-family:monospace; margin-top:4px;" }));
+      entry.append(d);
+    }
+    box.append(entry);
+  });
+}
+
+function extractPayload(evt) {
+  if (!evt || typeof evt !== "object") return null;
+  if (evt.data && evt.data.newMessagePayload) return evt.data.newMessagePayload;
+  if (evt.newMessagePayload) return evt.newMessagePayload;
+  if (evt.content !== undefined && evt.participantRole) return evt;
+  return null;
+}
+
+function addTurn(evt) {
+  const p = extractPayload(evt);
+  if (!p) { logOther(evt); return; }
+  const key = p.name || evt.message_id || (p.sendTime + "|" + p.content);
+  turns.set(key, {
+    time: p.sendTime ? new Date(p.sendTime) : null,
+    role: p.participantRole || "?",
+    text: p.content || "",
+    conf: p.speechToTextInfo ? p.speechToTextInfo.confidence : undefined,
+  });
+}
+
+const ROLE = { HUMAN_AGENT: "Agent", END_USER: "Customer", AUTOMATED_AGENT: "Bot" };
+
+function fmt(d) {
+  if (!d || isNaN(d)) return "--:--:--";
+  return d.toLocaleTimeString([], { hour12: false });
+}
+
+function render() {
+  // Batch order isn't guaranteed chronological, so always sort by sendTime
+  const list = [...turns.values()].sort((a, b) => (a.time || 0) - (b.time || 0));
+  const tbody = $("rows");
+  followRows.begin(turns.size);
+  tbody.textContent = "";
+  for (const t of list) {
+    const tr = document.createElement("tr");
+    const td1 = document.createElement("td"); td1.className = "t"; td1.textContent = fmt(t.time);
+    const td2 = document.createElement("td"); td2.className = "r"; td2.textContent = ROLE[t.role] || t.role;
+    const td3 = document.createElement("td"); td3.textContent = t.text;
+    if (t.conf !== undefined) td3.title = "confidence " + Number(t.conf).toFixed(2);
+    tr.append(td1, td2, td3);
+    tbody.appendChild(tr);
+  }
+  $("summary").textContent = `${list.length} turns` +
+    (endedAt ? ` — call ended ${fmt(endedAt)}` : "");
+  followRows.end();
+  // a turn may arrive after the suggestion it triggered: refresh the "after: …" lines
+  if (coach || kaItems.length) renderAssist();
+}
+
+function logOther(m) {
+  otherCount++;
+  $("otherCount").textContent = otherCount;
+  const line = `[${new Date().toLocaleTimeString([], { hour12: false })}] ` +
+    (typeof m === "string" ? m : JSON.stringify(m)) + "\n";
+  $("other").textContent += line;
+}
+
+$("connectBtn").onclick = () => connect(false);  // not `= connect`: the click event would be read as isRetry
+$("disconnectBtn").onclick = disconnect;
+$("clearBtn").onclick = () => {
+  turns.clear(); endedAt = null; render();
+  $("summaryBox").style.display = "none";
+  $("summaryText").textContent = ""; $("summarySections").textContent = "";
+  otherCount = 0; $("otherCount").textContent = 0; $("other").textContent = "";
+  coach = null; kaItems.length = 0; kaSeen.clear(); renderAssist();
+};
+
+// ---- Calls screen: Dialogflow conversations.list for the selected env -------
+// The API can only filter on lifecycle_state and has no order_by, so every page is
+// fetched and the date range + latest/oldest order are applied here in the browser.
+const DF_MAX_PAGES = 20;          // 1000 per page -> stop at 20k conversations
+const DF_STALE_MS = 4 * 3600e3;   // IN_PROGRESS longer than this was probably never completed
+let dfAll = [];
+let dfMeta = null;                // { at, pages, truncated, state }
+let dfLoading = false;
+
+function dfOnEnv() {
+  const env = $("env").value;
+  $("dfProject").value = LS.get("tv_dfProject_" + env) || saProject($("sa").value);
+  dfAll = []; dfMeta = null; renderCalls();
+}
+$("dfProject").addEventListener("change", () => LS.set("tv_dfProject_" + $("env").value, $("dfProject").value.trim()));
+$("dfLocation").value = LS.get("tv_dfLocation") || "us-central1";
+["dfLocation", "dfOrder"].forEach(f => $(f).addEventListener("change", () => LS.set("tv_" + f, $(f).value)));
+if (LS.get("tv_dfOrder")) $("dfOrder").value = LS.get("tv_dfOrder");
+
+// Regional locations have their own host; "global" uses the plain one
+function dfBase() {
+  const loc = $("dfLocation").value.trim() || "global";
+  const host = loc === "global" ? "dialogflow.googleapis.com" : `${loc}-dialogflow.googleapis.com`;
+  return `https://${host}/v2/projects/${$("dfProject").value.trim()}/locations/${loc}/conversations`;
+}
+
+async function loadCalls() {
+  if (dfLoading) return;
+  if (!$("dfProject").value.trim()) { $("dfStatus").textContent = "✗ project is required"; return; }
+  dfLoading = true; $("dfLoad").disabled = true;
+  const state = $("dfState").value, env = Shared.env();
+  const out = [];
+  let pageToken = "", pages = 0, retried = false, filterKey = "lifecycle_state";
+  try {
+    let tok = await dfToken();
+    for (;;) {
+      const q = new URLSearchParams({ pageSize: "1000" });
+      if (state) q.set("filter", `${filterKey} = "${state}"`);
+      if (pageToken) q.set("pageToken", pageToken);
+      $("dfStatus").textContent = `loading page ${pages + 1}…`;
+      const r = await fetch(dfBase() + "?" + q, { headers: { Authorization: "Bearer " + tok } });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 401 && !retried) { retried = true; tok = await dfToken(true); continue; }
+      // docs show both spellings of the filter field; try the camelCase one if the first is rejected
+      if (r.status === 400 && state && !pages && filterKey === "lifecycle_state") { filterKey = "lifecycleState"; continue; }
+      if (!r.ok) throw new Error((j.error && j.error.message) || "HTTP " + r.status);
+      out.push(...(j.conversations || []));
+      pages++;
+      pageToken = j.nextPageToken || "";
+      if (!pageToken || pages >= DF_MAX_PAGES) break;
+    }
+    if (Shared.env() !== env) return;  // env switched mid-load: these belong to the old one
+    dfAll = out;
+    dfMeta = { at: new Date(), pages, truncated: !!pageToken, state };
+    renderCalls();
+  } catch (e) {
+    $("dfStatus").textContent = "✗ " + e.message;
+  } finally {
+    dfLoading = false; $("dfLoad").disabled = false;
+  }
+}
+
+function fmtDT(ms) {
+  return new Date(ms).toLocaleString([], { hour12: false, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+function dur(ms) {
+  const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`;
+}
+
+function renderCalls() {
+  const tb = $("dfRows");
+  tb.textContent = "";
+  if (!dfMeta) { $("dfStatus").textContent = "not loaded"; return; }
+
+  const from = $("dfFrom").value ? new Date($("dfFrom").value).getTime() : -Infinity;
+  const to = $("dfTo").value ? new Date($("dfTo").value).getTime() : Infinity;
+  const dir = $("dfOrder").value === "asc" ? 1 : -1;
+  const now = Date.now();
+  const rows = dfAll
+    .map(c => ({ c, start: Date.parse(c.startTime) || 0, end: Date.parse(c.endTime) || 0 }))
+    .filter(x => x.start >= from && x.start <= to)
+    .sort((a, b) => (a.start - b.start) * dir);
+
+  let stale = 0;
+  rows.forEach(({ c, start, end }) => {
+    const id = (c.name || "").split("/").pop();
+    const running = c.lifecycleState === "IN_PROGRESS";
+    const isStale = running && now - start > DF_STALE_MS;
+    if (isStale) stale++;
+    const tr = el("tr", undefined, { className: isStale ? "stale" : "" });
+    tr.append(
+      el("td", start ? fmtDT(start) : "?", { className: "t" }),
+      el("td", end ? `${fmtDT(end)} (${dur(end - start)})` : running ? `running ${dur(now - start)}` : "", { className: "t" }),
+      el("td", (c.lifecycleState || "").replace("_", " ").toLowerCase()),
+      el("td", id, { className: "t" }),
+      el("td", (c.conversationProfile || "").split("/").pop(), { className: "t", title: c.conversationProfile || "" }),
+    );
+    const td = el("td");
+    const b = el("button", "Open");
+    b.onclick = () => openCall(id);
+    td.append(b);
+    tr.append(td);
+    tb.append(tr);
+  });
+  if (!rows.length) {
+    const tr = el("tr"); tr.append(el("td", "No calls in this range.", { colSpan: 6, className: "muted" })); tb.append(tr);
+  }
+
+  const what = { IN_PROGRESS: "active", COMPLETED: "completed", "": "" }[dfMeta.state];
+  $("dfStatus").textContent =
+    `${rows.length} shown of ${dfAll.length} ${what} · loaded ${fmt(dfMeta.at)}` +
+    (stale ? ` · ${stale} running > ${DF_STALE_MS / 3600e3}h (likely never completed, greyed)` : "") +
+    (dfMeta.truncated ? ` · stopped after ${dfMeta.pages} pages, list is incomplete` : "");
+}
+
+// Date range + order only re-filter what's loaded; state changes need a new API call
+["dfFrom", "dfTo", "dfOrder"].forEach(f => $(f).addEventListener("change", renderCalls));
+$("dfState").addEventListener("change", () => { if (dfMeta) loadCalls(); });
+$("dfLoad").onclick = loadCalls;
+
+function toLocalInput(d) {
+  const p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+document.querySelectorAll("[data-range]").forEach(b => b.onclick = () => {
+  const now = new Date();
+  let from = null;
+  if (b.dataset.range === "1h") from = new Date(now - 3600e3);
+  if (b.dataset.range === "24h") from = new Date(now - 24 * 3600e3);
+  if (b.dataset.range === "7d") from = new Date(now - 7 * 24 * 3600e3);
+  if (b.dataset.range === "today") { from = new Date(now); from.setHours(0, 0, 0, 0); }
+  $("dfFrom").value = from ? toLocalInput(from) : "";
+  $("dfTo").value = "";
+  renderCalls();
+});
+
+// Auto-refresh only while the Calls screen is visible
+setInterval(() => { if ($("dfAuto").checked && !$("viewCalls").hidden && !dfLoading) loadCalls(); }, 15000);
+$("dfAuto").addEventListener("change", () => { if ($("dfAuto").checked && !$("viewCalls").hidden) loadCalls(); });
+
+// "Open": switch to the live screen and connect to that conversation
+function openCall(id) {
+  disconnect();
+  $("clearBtn").onclick();
+  $("conv").value = id;
+  LS.set("tv_conv", id);
+  showView("live");
+  connect(false);
+}
+
+function showView(v) {
+  $("pageViewer").hidden = v === "sim";
+  $("pageSim").hidden = v !== "sim";
+  $("viewLive").hidden = v !== "live";
+  $("viewCalls").hidden = v !== "calls";
+  $("navLive").classList.toggle("on", v === "live");
+  $("navCalls").classList.toggle("on", v === "calls");
+  $("navSim").classList.toggle("on", v === "sim");
+  LS.set("tv_view", v);
+  document.dispatchEvent(new CustomEvent("tabchange", { detail: v }));
+  if (v === "live") followRows.toEdge();  // hidden panels lose their scroll position
+}
+$("navLive").onclick = () => showView("live");
+$("navCalls").onclick = () => showView("calls");
+$("navSim").onclick = () => showView("sim");
+
+// ---- Manual GKA search: v2beta1 suggestions:searchKnowledge ------------------
+// Same call as the curl: query + conversation profile + session, querySource AGENT_QUERY.
+const GKA_PROFILES = {  // known defaults; anything typed in is saved per env and wins
+  dev: "projects/adtgcp-ent-dev-ccs-tlcm-fe10/locations/us-central1/conversationProfiles/CEufTshET8qObweFiG8RaA",
+};
+const gkaSession = "viewer-" + Math.random().toString(36).slice(2, 10);  // used when no conversation is set
+let gkaBusy = false;
+
+function gkaOnEnv() {
+  const env = $("env").value;
+  $("gkaProfile").value = LS.get("tv_gkaProfile_" + env) || GKA_PROFILES[env] || "";
+  gkaProfileList = [];
+  syncProfileSelect();
+  if (gkaListedOnce) loadProfiles();  // once you've used the list, keep it fresh per env
+}
+function saveProfile() { LS.set("tv_gkaProfile_" + $("env").value, $("gkaProfile").value.trim()); }
+$("gkaProfile").addEventListener("change", () => { saveProfile(); syncProfileSelect(); });
+
+// ---- Conversation profile picker (conversationProfiles.list) ----
+let gkaProfileList = [];   // [{ name, displayName }] for the current env
+let gkaListedOnce = false;
+let gkaListing = false;
+
+// The dropdown mirrors the text field: pick from the list, or type something that isn't listed
+function syncProfileSelect() {
+  const sel = $("gkaProfileSel"), cur = $("gkaProfile").value.trim();
+  sel.textContent = "";
+  const known = gkaProfileList.some(p => p.name === cur || p.name.endsWith("/" + cur));
+  if (!gkaProfileList.length) sel.append(new Option(cur ? "…/" + cur.split("/").pop() + "  (↻ Load to list all)" : "— ↻ Load to list profiles —", ""));
+  else if (cur && !known) sel.append(new Option("custom: …/" + cur.split("/").pop(), ""));
+  else if (!cur) sel.append(new Option("— pick a profile —", ""));
+  gkaProfileList.forEach(p => sel.append(new Option(`${p.displayName || "(no name)"} — ${p.name.split("/").pop()}`, p.name)));
+  const match = gkaProfileList.find(p => p.name === cur || p.name.endsWith("/" + cur));
+  sel.value = match ? match.name : "";
+}
+$("gkaProfileSel").addEventListener("change", () => {
+  if (!$("gkaProfileSel").value) return;
+  $("gkaProfile").value = $("gkaProfileSel").value;
+  saveProfile();
+  syncProfileSelect();
+});
+
+async function loadProfiles() {
+  if (gkaListing) return;
+  const project = $("dfProject").value.trim(), loc = $("dfLocation").value.trim() || "global";
+  if (!project) { $("gkaStatus").textContent = "✗ set the project on the Calls screen"; return; }
+  gkaListing = true; $("gkaProfileLoad").disabled = true;
+  $("gkaStatus").textContent = `listing profiles in ${project} / ${loc}…`;
+  const env = $("env").value;
+  const host = loc === "global" ? "dialogflow.googleapis.com" : `${loc}-dialogflow.googleapis.com`;
+  let again = false;
+  try {
+    let tok = await dfToken(), pageToken = "", retried = false;
+    const out = [];
+    for (;;) {
+      const q = new URLSearchParams({ pageSize: "100" });
+      if (pageToken) q.set("pageToken", pageToken);
+      const r = await fetch(`https://${host}/v2/projects/${project}/locations/${loc}/conversationProfiles?${q}`, {
+        headers: { Authorization: "Bearer " + tok, "x-goog-user-project": project },
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 401 && !retried) { retried = true; tok = await dfToken(true); continue; }
+      if (!r.ok) throw new Error((j.error && j.error.message) || "HTTP " + r.status);
+      out.push(...list(j.conversationProfiles).map(p => ({ name: p.name, displayName: p.displayName })));
+      pageToken = j.nextPageToken || "";
+      if (!pageToken) break;
+    }
+    if ($("env").value !== env) { again = true; return; }  // env switched mid-load: load the new one instead
+    gkaProfileList = out.sort((a, b) => (a.displayName || "").localeCompare(b.displayName || ""));
+    gkaListedOnce = true;
+    // nothing chosen yet for this env and only one profile: just use it
+    if (!$("gkaProfile").value.trim() && out.length === 1) { $("gkaProfile").value = out[0].name; saveProfile(); }
+    syncProfileSelect();
+    $("gkaStatus").textContent = `${out.length} profile${out.length === 1 ? "" : "s"} in ${project} / ${loc}`;
+  } catch (e) {
+    $("gkaStatus").textContent = "✗ profiles: " + e.message;
+  } finally {
+    gkaListing = false; $("gkaProfileLoad").disabled = false;
+    if (again) loadProfiles();
+  }
+}
+$("gkaProfileLoad").onclick = loadProfiles;
+["gkaExact", "gkaUseConv"].forEach(f => {
+  $(f).checked = LS.get("tv_" + f) === "1";
+  $(f).addEventListener("change", () => LS.set("tv_" + f, $(f).checked ? "1" : "0"));
+});
+
+// Full profile name, or a bare ID completed with the Calls screen's project/location
+function gkaProfileName() {
+  const v = $("gkaProfile").value.trim();
+  if (!v) throw new Error("set the conversation profile under search options");
+  if (v.startsWith("projects/")) return v;
+  return `projects/${$("dfProject").value.trim()}/locations/${$("dfLocation").value.trim() || "global"}/conversationProfiles/${v}`;
+}
+
+async function gkaSearch(text) {
+  const profile = gkaProfileName();
+  const m = /^projects\/([^/]+)\/locations\/([^/]+)\//.exec(profile);
+  if (!m) throw new Error("conversation profile must look like projects/…/locations/…/conversationProfiles/…");
+  const [, project, loc] = m;  // the search runs where the profile lives
+  const host = loc === "global" ? "dialogflow.googleapis.com" : `${loc}-dialogflow.googleapis.com`;
+  const conv = $("conv").value.trim();
+  const body = {
+    query: { text },
+    conversationProfile: profile,
+    sessionId: conv || gkaSession,
+    querySource: "AGENT_QUERY",
+    exactSearch: $("gkaExact").checked,
+  };
+  if ($("gkaUseConv").checked && conv) {
+    body.conversation = conv.startsWith("projects/") ? conv : `projects/${project}/locations/${loc}/conversations/${conv}`;
+    // newest transcript message, so the answer is grounded in what was just said
+    const last = [...turns.entries()]
+      .filter(([k]) => k.startsWith("projects/"))
+      .sort((a, b) => (a[1].time || 0) - (b[1].time || 0)).pop();
+    if (last) body.latestMessage = last[0];
+  }
+  const send = tok => fetch(`https://${host}/v2beta1/projects/${project}/locations/${loc}/suggestions:searchKnowledge`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8", Authorization: "Bearer " + tok, "x-goog-user-project": project },
+    body: JSON.stringify(body),
+  });
+  let r = await send(await dfToken());
+  if (r.status === 401) r = await send(await dfToken(true));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.error && j.error.message) || "HTTP " + r.status);
+  return j;
+}
+
+$("gkaForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const text = $("gkaQuery").value.trim();
+  if (!text || gkaBusy) return;
+  gkaBusy = true; $("gkaBtn").disabled = true;
+  $("gkaStatus").textContent = "searching…";
+  const t0 = performance.now();
+  try {
+    const res = await gkaSearch(text);
+    const answers = list(res.answers);
+    const ms = performance.now() - t0;
+    kaItems.push({ search: { query: text, rewritten: res.rewrittenQuery, answers, ms }, time: new Date(), latestMessage: "" });
+    $("gkaStatus").textContent = `${answers.length} answer${answers.length === 1 ? "" : "s"} · ${Math.round(ms)} ms`;
+    renderAssist();
+    followKa.toEdge();  // you asked for it, so show it even if you'd scrolled down
+  } catch (e) {
+    $("gkaStatus").textContent = "✗ " + e.message;
+  } finally {
+    gkaBusy = false; $("gkaBtn").disabled = false;
+  }
+});
+
+// One search result in the knowledge assist list: every answer with its type and sources
+function renderSearchItem(item, idx) {
+  const s = item.search;
+  const entry = el("div", undefined, { style: "padding:6px 0;" + (idx ? " border-top:1px solid;" : "") });
+  const head = el("div");
+  head.append(
+    el("span", fmt(item.time) + "  ", { style: "font-family:monospace;" }),
+    el("span", "search  ", { className: "small muted" }),
+    el("strong", "Q: " + s.query));
+  entry.append(head);
+  if (s.rewritten && s.rewritten !== s.query) entry.append(el("div", "rewritten as: " + s.rewritten, { className: "small muted" }));
+  if (!s.answers.length) entry.append(el("div", "(no answers)", { className: "muted" }));
+
+  const many = s.answers.length > 1;
+  s.answers.forEach((ans, i) => {
+    const wrap = el("div", undefined, { style: many ? "margin-top:6px; padding-left:8px; border-left:3px solid;" : "" });
+    const type = g(ans, "answerType");
+    const label = [many ? `#${i + 1}` : "", type ? String(type).toLowerCase() : ""].filter(Boolean).join(" · ");
+    if (label) wrap.append(el("div", label, { className: "small muted" }));
+    wrap.append(mdLite(g(ans, "answer") || "(empty answer)"));
+    const srcs = list(g(ans, "answerSources"));
+    if (srcs.length) {
+      const ul = el("ul", undefined, { style: "margin:4px 0; padding-left:20px;", className: "small" });
+      srcs.forEach(sn => {
+        const li = el("li");
+        const uri = g(sn, "uri") || "";
+        const title = g(sn, "title") || uri || "source";
+        if (/^https?:\/\//i.test(uri)) li.append(el("a", title, { href: uri, target: "_blank", rel: "noopener" }));
+        else li.append(el("span", title, { title: uri }));
+        if (g(sn, "snippet")) li.append(el("div", g(sn, "snippet"), { className: "muted", style: "white-space:pre-wrap;" }));
+        ul.append(li);
+      });
+      wrap.append(ul);
+    }
+    entry.append(wrap);
+  });
+
+  const d = el("details", undefined, { className: "small", style: "margin-top:4px;" });
+  d.append(el("summary", "debug", { className: "muted" }));
+  const lines = [`latency ${Math.round(s.ms)} ms`]
+    .concat(s.answers.map(a => g(a, "answerRecord")).filter(Boolean).map(r => "answerRecord …/" + r.split("/").pop()));
+  d.append(el("div", lines.join("\n"), { style: "white-space:pre-wrap; font-family:monospace; margin-top:4px;" }));
+  entry.append(d);
+  return entry;
+}
+
+// ---- Transcript straight from Dialogflow: conversations.messages.list --------
+// First load pulls everything; after that only messages newer than the newest seen
+// (create_time_epoch_microseconds > cursor). Turns are keyed by message name, so
+// anything the socket also delivered is merged, not duplicated.
+let dfMsgCursor = 0;    // newest createTime seen, epoch microseconds
+let dfMsgConv = "";     // conversation the cursor belongs to
+let dfMsgBusy = false;
+let dfMsgLastOk = 0;    // time of the last successful load
+
+["dfMsgOnConnect"].forEach(f => {
+  $(f).checked = LS.get("tv_" + f) === "1";
+  $(f).addEventListener("change", () => LS.set("tv_" + f, $(f).checked ? "1" : "0"));
+});
+
+function dfConvName() {
+  const c = $("conv").value.trim();
+  if (!c) throw new Error("set a Conversation ID first");
+  if (c.startsWith("projects/")) return c;
+  return `projects/${$("dfProject").value.trim()}/locations/${$("dfLocation").value.trim() || "global"}/conversations/${c}`;
+}
+
+// "2026-12-02T09:30:00.123456789Z" -> microseconds since epoch (Date only keeps ms)
+function epochMicros(t) {
+  const m = /^(.+?)(?:\.(\d+))?Z$/.exec(t || "");
+  if (!m) return 0;
+  const secs = Date.parse(m[1] + "Z") / 1000;
+  return isNaN(secs) ? 0 : secs * 1e6 + Number((m[2] || "").padEnd(6, "0").slice(0, 6));
+}
+
+async function loadDfMessages() {
+  if (dfMsgBusy) return;
+  let name;
+  try { name = dfConvName(); } catch (e) { $("dfMsgStatus").textContent = "✗ " + e.message; return; }
+  if (name !== dfMsgConv) { dfMsgConv = name; dfMsgCursor = 0; }
+  const [, project, , loc] = name.split("/");
+  const host = loc === "global" ? "dialogflow.googleapis.com" : `${loc}-dialogflow.googleapis.com`;
+  dfMsgBusy = true; $("dfMsgLoad").disabled = true;
+  if (!dfMsgCursor) $("dfMsgStatus").textContent = "loading…";
+  try {
+    let tok = await dfToken(), pageToken = "", retried = false;
+    const got = [];
+    for (;;) {
+      const q = new URLSearchParams({ pageSize: "1000" });
+      if (dfMsgCursor) q.set("filter", `create_time_epoch_microseconds > ${dfMsgCursor}`);
+      if (pageToken) q.set("pageToken", pageToken);
+      const r = await fetch(`https://${host}/v2/${name}/messages?${q}`, {
+        headers: { Authorization: "Bearer " + tok, "x-goog-user-project": project },
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.status === 401 && !retried) { retried = true; tok = await dfToken(true); continue; }
+      if (!r.ok) {
+        const msg = (j.error && j.error.message) || "HTTP " + r.status;
+        throw new Error(r.status === 404 ? msg + " — check Project/Location on the Calls screen (global vs regional)" : msg);
+      }
+      got.push(...list(j.messages));
+      pageToken = j.nextPageToken || "";
+      if (!pageToken) break;
+    }
+    let cur = "";
+    try { cur = dfConvName(); } catch {}
+    if (cur !== name) return;  // conversation changed while loading; drop these
+    got.forEach(m => {
+      addTurn({ newMessagePayload: {
+        name: m.name, content: m.content, participantRole: m.participantRole,
+        sendTime: m.sendTime || m.createTime,
+      } });
+      dfMsgCursor = Math.max(dfMsgCursor, epochMicros(m.createTime));
+    });
+    if (got.length) render();
+    dfMsgLastOk = Date.now();
+    $("dfMsgStatus").textContent = `Dialogflow: +${got.length} message${got.length === 1 ? "" : "s"} at ${fmt(new Date())}`;
+  } catch (e) {
+    $("dfMsgStatus").textContent = "✗ " + e.message;
+  } finally {
+    dfMsgBusy = false; $("dfMsgLoad").disabled = false;
+  }
+}
+$("dfMsgLoad").onclick = loadDfMessages;
+$("clearBtn").addEventListener("click", () => { dfMsgCursor = 0; dfMsgConv = ""; $("dfMsgStatus").textContent = ""; });
+
+// Poll for new messages; stops by itself once a load has run after the call ended
+setInterval(() => {
+  if (!$("dfMsgPoll").checked || dfMsgBusy || !$("conv").value.trim()) return;
+  if (endedAt && dfMsgLastOk > endedAt.getTime() + 5000) {
+    $("dfMsgPoll").checked = false;
+    $("dfMsgStatus").textContent += " · call ended, polling stopped";
+    return;
+  }
+  loadDfMessages();
+}, 5000);
+$("dfMsgPoll").addEventListener("change", () => { if ($("dfMsgPoll").checked) loadDfMessages(); });
+
+// The socket and the poller belong to the env they were started in, so an env switch stops them
+Shared.onEnv(({ switched }) => {
+  if (switched) {
+    const live = ws || !/^(idle|disconnected|closed|token error|bad URL)/.test($("status").textContent) || /reconnecting/.test($("status").textContent);
+    disconnect();
+    $("dfMsgPoll").checked = false;
+    if (live) setStatus("disconnected — environment changed");
+  }
+  dfOnEnv();
+  gkaOnEnv();
+});
+setStatus("idle");
+showView(["calls", "sim"].includes(LS.get("tv_view")) ? LS.get("tv_view") : "live");
+})();
+</script>
+
+<script>
+// ============================================================================
+// SIMULATOR
+// ============================================================================
+(function () {
+    // ══ config (all driven from UI) ═══════════════════════════
+    var cfg = {
+      dfBase: 'https://us-central1-dialogflow.googleapis.com',
+      apiVer: '/v2',
+      quotaProject: '',   // filled from the selected environment
+      convIdMode: 'last', // 'last' | 'full' | 'none'
+      lang: 'en-US',
+      ctxSize: 1000
+    };
+
+    var state = {
+      project: '', location: '',
+      profileName: '', convName: '',
+      userName: '', agentName: '',
+      callStatus: 'idle',   // idle | starting | active | listening | ending | ended
+      messages: [],         // {role, text, sentiment, pending, failed, t, name, src, matched}
+      interim: {},          // role -> partial transcript text (voice, not final yet)
+      notifs: []            // agent assist notification feed, newest first
+    };
+
+    var stream = { ws: null, conv: '', frames: 0, turns: 0, notifs: 0, last: '', status: '' };
+    var play = { running: false, stop: false, paused: false };
+
+    var DEFAULT_SCRIPT = [
+      "C: Hi, I'm calling about getting a quote for a security system. My name is Mike Brown.",
+      "A: Thank you, Mike, and what can I help you protect today?",
+      "C: We had a burglary last week.",
+      "A: You've called the right place! Let me get some information from you so we can determine what's going to best suit your needs and then we can cover our different installation options. Sounds good?",
+      "C: Sounds good.",
+      "A: What has you looking into security options now?",
+      "C: Someone broke into our garage last week and stole my tools. My wife is really shaken.",
+      "A: I'm so sorry to hear that Mike - no one should have to go through something like this. You must be frustrated! Is everyone OK?",
+      "C: My wife hurt her wrist when she fell running out to the garage.",
+      "A: Someone is hurt: deliver the medical/manager protocol.",
+      "C: She's fine now, it's just sore. Look, I really just want to get this protected. Can we move on?",
+      "A: Thank you for that. For me, my primary concern is your family's safety... Can you tell me more about who and what you want to protect?",
+      "C: My wife, our two kids and the house.",
+      "A: Thank you for that. I have a couple more questions to make sure we can get your home properly secured. Are you living there currently, or will you be moving in?",
+      "C: We live here now.",
+      "A: And do you own or rent this home?",
+      "C: We own it.",
+      "A: How long are you planning to stay in your home?",
+      "C: For the long term.",
+      "A: Do you have, or are you planning to have a high-speed internet connection?",
+      "C: Yes, we have cable internet.",
+      "A: Excellent! What's the square footage of your home?",
+      "C: About 3,500 square feet. I've told you pretty much everything, honestly.",
+      "A: Thank you for all those details. That helps us customize the perfect solution. Now, before we proceed, what separates ADT from everyone else is our alarm response.",
+      "C: Okay.",
+      "A: If your alarm goes off: You can confirm or cancel your alarm from a text with just a tap of your finger. If you're not able to respond to the text, someone from one of ADT's 6 monitoring centers will call to make sure you and your family are safe. That is really our biggest concern.",
+      "C: Interesting, go on.",
+      "A: In an emergency, ADT’s alarm monitoring technology helps police to respond faster, so you get help sooner. If an intruder kicks in your door, you want police to know your break-in matters more than a false alarm down the street. That’s why ADT assigns a score to every alarm based on what we know about the situation. We communicate how severe the threat is to 911 centers, so first responders arrive informed and ready to act.",
+      "C: Okay, I follow.",
+      "A: ADT's service goes beyond security: ADT also offers a $1,000 Theft Protection Guarantee.* ADT’s Theft Protection Guarantee covers $1,000 of your insurance deductible if you suffer property loss due to your home being burglarized while your ADT security system is armed. We help save you from unexpected expenses with our Quality Service Plan. ADT covers the repair or replacement costs of the equipment in your bundle. That’s security, life safety, automation, and video devices. If anything needs servicing, our Customer Care team is available to assist you 24/7.",
+      "C: That all sounds good. Let's check my financing options.",
+      "A: Great, let's check your eligibility.",
+      "C: Okay.",
+      "A: Thank you for everything you’ve shared with me. Next, we’ll do a quick pre-qualification to determine what offers and payment options you’re eligible for. It’s a soft credit check that has zero impact on your score. Other lenders cannot see the inquiry; only ADT. We just need your date of birth and last four digits of your Social. Do I have your permission to proceed?",
+      "C: My credit isn't great, to be honest.",
+      "A: Not a problem, I understand. We can still get you and your home to be protected by ADT. We have a couple of different install options. We have both professional installation and do it yourself packages. Do I have your permission to proceed with the pre-qualification to see what options you are eligible for?",
+      "C: We're also closing on a refinance with the bank, they told me not to have my credit pulled.",
+      "A: Congratulations on the new home! That is a major milestone, and I completely understand wanting to protect your closing. The benefit of doing a soft credit inquiry is to see if you're eligible for flexible financing options for the system. Do I have your permission to proceed?",
+      "C: Does a soft check show up on my credit report?",
+      "A: It’s a soft credit check that has zero impact on your score. Other lenders cannot see the inquiry; only ADT. We just need your date of birth and last four digits of your Social. Do I have your permission to proceed?",
+      "C: Okay, go ahead then.",
+      "A: Thank you. To submit this pre-qualification, please provide your date of birth and the last four digits of your Social Security Number.",
+      "A: Congratulations! We were able to offer you our best pricing!",
+      "C: Okay. By the way, I'm still shopping around and getting a few quotes.",
+      "A: I understand. How do you feel about this recommendation so far?",
+      "C: Mostly comparing which company has the best response.",
+      "A: There's a reason ADT is the first name people think of when they think of security companies. One is that in an emergency, ADT's alarm monitoring technology helps police to respond faster, so you get help sooner. We communicate how severe the threat is to 911 centers, so first responders arrive informed and ready to act. You mentioned earlier that protecting your family after the burglary was important to you. With us, you can be certain that you will get help sooner and see why ADT is America’s most trusted name in home security. And, to get your home protected, we can have someone out as soon as Monday. How does that sound?",
+      "C: Okay, that makes sense. Let's keep going.",
+      "A: The first component of your alarm system is how it communicates. Our ADT smart home security system uses Wi-Fi and cellular networks to communicate with ADT monitoring centers. In times of trouble, it will communicate with one of many ADT alarm monitoring centers where an ADT agent will contact emergency services, so there is help on the way, even if you can’t get to a phone, the internet is down, or the phone line has been cut. It also has a 24-hour battery backup to provide protection during a power outage. This is our safest and quickest way to ensure a 24/7 connection between your home and ADT’s monitoring centers.",
+      "C: Sounds good. I'm ready to move forward with that package.",
+      "A: I am so glad we found the perfect solution for you! We can certainly get that scheduled. First, let’s review our contract terms and pricing.",
+      "C: Wow, that monthly price is way more than I expected.",
+      "A: I understand. Besides the cost of the monthly rate, how do you feel about this recommendation so far?",
+      "C: The system seems fine, it's just the monthly cost. I've seen cheaper.",
+      "A: What rates have you seen that you are comparing this to?",
+      "C: A friend pays about forty a month for a basic alarm.",
+      "A: There are a few huge differences between ADT and all other security providers. One is that in an emergency, ADT's alarm monitoring technology helps police to respond faster, so you get help sooner. We communicate how severe the threat is to 911 centers, so first responders arrive informed and ready to act. You mentioned earlier that protecting your family after the burglary was important to you. With us, you can be certain that you will get help sooner and will help keep you protected for a price that’s worth it. And, to get your home protected, we can have someone out as soon as Monday. How does that sound?",
+      "C: I'm still not sure, it's a lot per month.",
+      "A: I hear your hesitation around monthly price. You shared protecting your family after the burglary, and I would hate for you to lose out on what we've discussed. To make sure we're doing everything we can, I am going to speak with my manager to do something special for you. And, to get your home protected, we can have someone out as soon as Monday. How does that sound?",
+      "C: Okay, with that discount the monthly price works for me.",
+      "A: Wonderful, Mike! I'm glad we could make this work for your budget. Let's go ahead and finalize your agreement details.",
+      "C: My neighbor said an ADT dealer offered him a free install though.",
+      "A: The offer you are talking about is from an ADT authorized dealer. Wouldn't you rather go directly through ADT?",
+      "C: Well, he said it was a lot cheaper to start.",
+      "A: A dealer is a local company that sells and installs alarm equipment and has an agreement for ADT to monitor their systems. You will notice the dealer's offer has fine print regarding the cost of installation. Plus, ADT’s Theft Protection Guarantee covers $1,000 of your insurance deductible if you suffer property loss due to your home being burglarized while your ADT security system is armed. You mentioned earlier that protecting your family after the burglary was important to you. With us, you can be certain that you will get help sooner. Plus, we offer the longest money-back guarantee in the industry—which is something dealers can’t offer. And, to get your home protected, we can have someone out as soon as Monday. How does that sound?",
+      "C: Okay, fair enough. Let's get it authorized.",
+      "A: The bundle we’ve put together today is just the start. If you need anything else, the technician can easily add it to your order after their walk-through. The ADT Base should be placed on a tabletop within 5 feet of an electrical outlet.",
+      "C: How long am I locked in, and what happens if I cancel early?",
+      "A: Your ADT Services contract is for 36 months and will continue until you cancel with 30 days' notice. Just call 1-800-ADT-ASAP. If you choose to cancel before the end of the contract, early termination fees will apply. Are those contract and cancellation terms clear before we collect payment?",
+      "C: That's too long. I'm not sure about 36 months.",
+      "A: What specifically concerns you about the contract?",
+      "C: We might relocate for work in a couple of years.",
+      "A: It is standard within the industry to sign a contract. Plus, one of ADT’s goals is to be a reliable partner for our Customers through every stage of their lives. If you relocate, we have great Move Packages to transfer your service. And if anything ever needs servicing, our Customer Care team is available to assist you 24/7, so you have complete support through your entire contract. You mentioned earlier that protecting your family after the burglary was important to you. With us, you can be certain that you stay protected will help keep you protected for an affordable price. And, to get your home protected, we can have someone out as soon as Monday. How does that sound?",
+      "C: I'm still not comfortable with 36 months.",
+      "A: Based on what you said was important to you, I really feel this is the best solution. I can reduce the term of the contract in exchange for a higher monthly rate. And, to get your home protected, we can have someone out as soon as Monday. How does that sound?",
+      "C: No, I still don't want that long a term.",
+      "A: I understand your concern with the contract term. We have an affordable DIY option. This is a simple and easy system to install yourself—no heavy tools required! If we can eliminate that three-year commitment and set this up on a flexible month-to-month plan, would that give you the peace of mind you're looking for?",
+      "C: No thanks, let's keep the Pro install and go ahead with the 36 months.",
+      "A: Based on your order, your ADT Protection Services will be $69.99 a month. The cost of your equipment is $10.00 a month until paid in full (or full PIF amount). This brings the total monthly cost, including estimated taxes, to $79.99 per month. Your first monthly charge will be due to the technician in the form of a credit card, debit card, or direct deposit when your system is installed. Ready to move forward with the order?",
+      "C: Yes, yes, I know all about the 1-800 cancellation number. Just send it over.",
+      "A: I understand you are ready to proceed. However, I am legally required to complete the full disclosure details before we can process the order. Are you ready to move forward with the final authorization?",
+      "C: Yes, I'm ready to move forward with the final authorization.",
+      "A: Great! Mr. Brown, today I just need to collect $99.00 for... ADT responsible permits & Admin fee An $8 fee will be charged to process these permits. Installation charge",
+      "C: Okay.",
+      "A: Let's go ahead and collect a form of payment to finish up. We accept direct deposit or all major card types- Visa, Mastercard, American Express, and Discover.",
+      "C: American Express.",
+      "A: Mr. Brown, do you authorize ADT to... ...charge the initial payment of $99.00 today and... ...schedule the monthly recurring charge of $79.99 to your card/account ending in 9876?",
+      "C: Yes, I authorize that.",
+      "A: You may revoke this authorization by notifying ADT and your bank or credit card company at least 10 business days before the scheduled payment date.",
+      "A: Your payment went through.",
+      "A: Ok, I have sent you an email. Can you go ahead and open it up? We need to sign your monitoring agreement through Docusign. Before you sign it, scroll down to the order summary and read through the equipment to make sure it matches what we discussed. After reading through the document, let me know when you have it signed.",
+      "C: Okay, I clicked sign and submitted the DocuSign. Is it all set?",
+      "A: Thank you! I am going to refresh my system to make sure that status has been updated. Please stay on the line.",
+      "C: DocuSign says completed, and I received the welcome email.",
+      "A: Excellent! Our agreement is fully finalized and signed. Now let's move forward and schedule your installation or activation details. Let's get your appointment scheduled. Looks like I can have someone out there as soon as ____.",
+      "C: I'm busy that day. Do you have any slots next Friday morning?",
+      "A: I can certainly look for a slot next Friday. Let me adjust my scheduler start date to retrieve those windows for you. Yes, we have a slot available: Friday, December 25th morning. Does Friday, December 25th morning work for your schedule?",
+      "C: Let me open my calendar app real quick and see if next Wednesday morning is clear.",
+      "C: Can you book me for next Wednesday? Your screen seems to be loading slowly.",
+      "A: I apologize, our appointment scheduler is currently offline and I cannot book or confirm an appointment right now. The local office will be giving you a phone call to explain scheduling opportunities for you.",
+      "C: So am I confirmed for next Tuesday at 9:00 AM?",
+      "A: I apologize, our system returned an error while attempting to book that slot. Let me check the error status and find an alternative slot or follow our approved fallback process. Would you like me to try another available slot, or should we verify our system status?",
+      "C: Try the Tuesday at 9 again please.",
+      "A: Great! I am submitting that scheduled slot of Tuesday at 9:00 AM in our system now to secure your booking.",
+      "C: So we are all set for next Tuesday, right?",
+      "A: Let me double-check that status real quick to make sure. Please stay on the line.",
+      "A: The system just confirmed it. We are set for Tuesday, December 29th between 9 AM and 1 PM.",
+      "C: Great.",
+      "A: Before I let you go, let's review the final details. We have you set up for Tuesday, the December 29th with your technician arriving between 9 AM and 1 PM. Be on the lookout for a couple of emails from us: • Order confirmation • Installation details Please be sure to review the 'See Checklist' portion to ensure you are prepared. You must be present for your installation. The technician is the on-site expert and will not only recommend changes to your order based on their inspection for you to review, but will also walk you through all the features of your new system. Note: The Tech will not call prior to arriving. We’ll contact you prior to your appointment. If you need to reschedule, you can reach us at 888-817-3642. Welcome to the ADT family! Is there anything else I can assist you with before we end the call?",
+      "C: Actually, looking at this contract detail again, the early termination fee makes me nervous. I'm not sure.",
+      "A: I understand. What specifically concerns you about the contract?",
+      "C: It's the fee if I have to cancel early.",
+      "A: We can adjust this to meet your needs. Would you say a shorter contract length, or a lower monthly rate is more important?",
+      "C: A shorter contract would be better.",
+      "A: Based on what you said was important to you, I really feel this is the best solution. I can reduce the term of the contract in exchange for a higher monthly rate. And, to get your home protected, we can have someone out as soon as Monday. How does that sound?",
+      "C: No, I'll keep it as it is. I'm fine, thank you for your help, goodbye!",
+      "A: Thank you so much for choosing ADT. It has been an absolute pleasure assisting you. Have a wonderful and safe day!"
+
+    ].join('\n');
+
+    // ══ helpers ═══════════════════════════════════════════════
+    var $ = Shared.$;
+    function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    function ts(d) {
+      d = d || new Date();
+      return [d.getHours(), d.getMinutes(), d.getSeconds()]
+        .map(function (n) { return String(n).padStart(2, '0'); }).join(':');
+    }
+    function escH(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function log(tag, cls, msg) {
+      var box = $('log');
+      var body = (msg && typeof msg === 'object') ? JSON.stringify(msg) : String(msg || '');
+      var e = document.createElement('div');
+      e.className = 'log-entry';
+      e.innerHTML = '<span class="log-ts">' + ts() + '</span>'
+        + '<span class="ltag ' + (cls || '') + '">' + escH(tag) + '</span>'
+        + '<span class="log-body">' + escH(body) + '</span>';
+      var ph = box.querySelector('.log-placeholder');
+      if (ph) box.innerHTML = '';
+      box.insertBefore(e, box.firstChild);
+    }
+    function showErr(id, msg) { var el = $(id); el.textContent = msg; el.style.display = msg ? 'block' : 'none'; }
+    function setMeta(id, val) {
+      var el = $(id);
+      if (!el) return;
+      el.textContent = val || '—';
+      el.className = 'meta-v' + (val ? ' set' : '');
+    }
+    function tail(name) { return name ? '…/' + name.split('/').pop() : ''; }
+    function syncMeta() {
+      setMeta('m-project', state.project);
+      setMeta('m-location', state.location);
+      setMeta('m-apiver', cfg.apiVer);
+      setMeta('m-lang', cfg.lang);
+      setMeta('m-profile', tail(state.profileName));
+      setMeta('m-conv', tail(state.convName));
+      setMeta('m-user', tail(state.userName));
+      setMeta('m-agent', tail(state.agentName));
+      setMeta('m-token', Shared.identityLabel());
+      setMeta('m-wstoken', describeWsToken(Shared.idToken()).text);
+    }
+    function syncStream() {
+      setMeta('st-status', stream.status);
+      setMeta('st-conv', stream.conv);
+      setMeta('st-frames', stream.ws || stream.frames ? String(stream.frames) : '');
+      setMeta('st-turns', stream.ws || stream.turns ? String(stream.turns) : '');
+      setMeta('st-notifs', stream.ws || stream.notifs ? String(stream.notifs) : '');
+      setMeta('st-last', stream.last);
+    }
+    function setConn(mode, label) {
+      var dot = $('conn-dot');
+      dot.classList.toggle('live', mode === 'live');
+      dot.classList.toggle('pending', mode === 'pending');
+      $('conn-label').textContent = label;
+      Shared.setTabStatus('simulator', label);
+    }
+    function setCallStatus(s) {
+      state.callStatus = s;
+      var el = $('call-status');
+      el.textContent = s;
+      // listening = transcripts arriving over the WS for a call this page did not start
+      el.className = 'chip' + (s === 'active' || s === 'listening' ? ' pos' : s === 'starting' || s === 'ending' ? ' warn' : '');
+      $('btn-start-call').disabled = (s === 'starting' || s === 'ending');
+      $('btn-end-call').disabled = !(s === 'active');
+    }
+    function callActive() { return state.callStatus === 'active' && state.userName && state.agentName; }
+    function parseConvPath(name) {
+      var p = name.split('/');
+      state.project = p[1] || state.project;
+      state.location = p[3] || state.location;
+    }
+    function dfHeaders(token) {
+      var h = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token };
+      if (cfg.quotaProject) h['X-Goog-User-Project'] = cfg.quotaProject;
+      return h;
+    }
+    async function dfCall(method, resourcePath, body) {
+      var url = cfg.dfBase + cfg.apiVer + '/' + resourcePath.replace(/^\//, '');
+      var short = resourcePath.split('/').slice(-2).join('/');
+      log(method + ' ' + short, '', '');
+      try {
+        var send = async function (force) {
+          var opts = { method: method, headers: dfHeaders(await Shared.dfToken(force)) };
+          if (body) opts.body = JSON.stringify(body);
+          return fetch(url, opts);
+        };
+        var r = await send(false);
+        if (r.status === 401) r = await send(true);   // token revoked/expired early: refresh once
+        var text = await r.text();
+        var data = text ? JSON.parse(text) : {};
+        if (!r.ok) {
+          var msg = data.error ? data.error.message : text;
+          if (r.status === 401) msg += ' — token rejected even after a refresh. Check the credentials in Settings.';
+          if (r.status === 403) msg += ' — try "Call Dialogflow API as" in Settings, or check the quota project.';
+          log('API error ' + r.status, 'err', msg);
+          return null;
+        }
+        return data;
+      } catch (ex) { log('fetch error', 'err', ex.message); return null; }
+    }
+
+    /* The browser never verifies the ID token. It only reads the claims
+       (aud, exp) to show them and warn early; the connector decides. */
+    function describeWsToken(tok) {
+      // returns {text, problem}; problem is a warning to log, empty when the token looks usable
+      if (!tok) return { text: '', problem: '' };
+      var claims = Shared.jwtPayload(tok);
+      if (!claims) {
+        return {
+          text: 'not a JWT',
+          problem: /^ya29\./.test(tok)
+            ? 'this looks like a GCP access token, not an ID token. The connector will likely reject it.'
+            : 'this is not a JWT, so it is not a Google ID token. The connector will likely reject it.'
+        };
+      }
+      var parts = [];
+      var problem = '';
+      if (claims.exp) {
+        var exp = new Date(claims.exp * 1000);
+        var expired = exp.getTime() <= Date.now();
+        parts.push((expired ? 'EXPIRED ' : 'exp ') + ts(exp));
+        if (expired) problem = 'ID token expired at ' + ts(exp) + '. Fetch a new one in Settings.';
+      }
+      if (claims.aud) parts.push('aud ' + claims.aud);
+      return { text: parts.join(' · ') || 'JWT', problem: problem };
+    }
+    function urlConvId() {
+      // the field is the source of truth; start/resume fill it, a live call's id can be pasted in
+      var raw = $('inp-ws-conv').value.trim() || state.convName;
+      if (!raw || cfg.convIdMode === 'none') return '';
+      return cfg.convIdMode === 'full' ? raw : raw.split('/').pop();
+    }
+    function wsTarget() {
+      if (!Shared.hasWsUrl()) throw new Error('Set the connector WebSocket URL in Settings.');
+      var convId = urlConvId();
+      return { convId: convId, url: Shared.buildWsUrl(convId) };
+    }
+
+    // ══ sentiment ═════════════════════════════════════════════
+    // Tune these against labeled calls. Keep them in step with the LWC.
+    var SENT_MIN_MAGNITUDE = 0.5; // below this there is too little emotion to call a mood
+    var SENT_SCORE_CUTOFF = 0.25; // how far from 0 the score must be to count as positive or negative
+    var SENT_MOODS = {
+      positive: { label: 'Positive', emoji: '😊', cls: 'pos' },
+      negative: { label: 'Negative', emoji: '😞', cls: 'neg' },
+      neutral: { label: 'Neutral', emoji: '😐', cls: '' }
+    };
+    function moodText(s) { var m = SENT_MOODS[sentMood(s)]; return m.emoji + ' ' + m.label; }
+    function rawText(s) { return 'score ' + fmtScore(s.score) + ' · magnitude ' + s.magnitude.toFixed(2); }
+    function sentMood(s) { // s = {score, magnitude}; magnitude is checked first, then score
+      if (s.magnitude < SENT_MIN_MAGNITUDE) return 'neutral';
+      if (s.score >= SENT_SCORE_CUTOFF) return 'positive';
+      if (s.score <= -SENT_SCORE_CUTOFF) return 'negative';
+      return 'neutral';
+    }
+    function fmtScore(s) { return (s > 0 ? '+' : s < 0 ? '−' : '') + Math.abs(s).toFixed(2); }
+    function readSentiment(msg) {
+      // Message.sentimentAnalysis.queryTextSentiment {score, magnitude}; zero values are omitted in JSON
+      var sa = msg && msg.sentimentAnalysis;
+      var q = sa && (sa.queryTextSentiment || sa.query_text_sentiment);
+      if (!q) return null;
+      return { score: q.score || 0, magnitude: q.magnitude || 0 };
+    }
+    var SENT_HINT = 'One bar per turn, in order. Faded bars are agent turns.';
+    function setStat(id, s) {
+      var el = $(id);
+      if (!s) { el.textContent = '—'; el.className = 'v'; el.title = ''; return; }
+      el.textContent = moodText(s);
+      el.className = 'v ' + SENT_MOODS[sentMood(s)].cls;
+      el.title = rawText(s);
+    }
+    function renderSentiment() {
+      var withS = state.messages.filter(function (m) { return m.sentiment; });
+      var cust = withS.filter(function (m) { return m.role === 'END_USER'; }).map(function (m) { return m.sentiment; });
+      var agt = withS.filter(function (m) { return m.role === 'HUMAN_AGENT'; }).map(function (m) { return m.sentiment; });
+      setStat('sent-latest', cust.length ? cust[cust.length - 1] : null);
+      setStat('sent-agent', agt.length ? agt[agt.length - 1] : null);
+
+      var strip = $('sent-strip');
+      strip.innerHTML = '';
+      withS.forEach(function (m) {
+        var b = document.createElement('div');
+        b.className = 'sent-bar ' + SENT_MOODS[sentMood(m.sentiment)].cls + (m.role !== 'END_USER' ? ' agent' : '');
+        b.style.height = '24px';
+        b.title = roleLabel(m.role) + ' ' + SENT_MOODS[sentMood(m.sentiment)].label + ' · ' + rawText(m.sentiment) + ' · ' + m.text;
+        strip.appendChild(b);
+      });
+
+      var sent = state.messages.filter(function (m) { return !m.pending && !m.failed; }).length;
+      var hint = $('sent-hint');
+      if (sent > 0 && !withS.length) {
+        hint.innerHTML = 'No sentiment in the responses. Enable <code>messageAnalysisConfig.enableSentimentAnalysis</code> on the conversation profile.';
+        hint.style.color = 'var(--warn)';
+      } else {
+        hint.textContent = SENT_HINT;
+        hint.style.color = '';
+      }
+    }
+
+    // ══ transcript ════════════════════════════════════════════
+    var ROLE_LABELS = { END_USER: 'Customer', HUMAN_AGENT: 'Agent', AUTOMATED_AGENT: 'Virtual agent' };
+    function roleLabel(r) { return ROLE_LABELS[r] || 'Customer'; }
+    var EMPTY_TRANSCRIPT = '<div class="empty">Start a call, then type as the customer or the agent, or play a script. Or connect the WS to a live call to see its transcript here.</div>';
+    function renderTranscript() {
+      var box = $('transcript');
+      var interimRoles = Object.keys(state.interim);
+      if (!state.messages.length && !interimRoles.length) {
+        box.innerHTML = EMPTY_TRANSCRIPT;
+        return;
+      }
+      box.innerHTML = '';
+      function addRow(role, text, extraCls, metaRight, t) {
+        var row = document.createElement('div');
+        row.className = 't-row ' + (role !== 'END_USER' ? 'agent' : 'customer') + (extraCls || '');
+        row.innerHTML = '<div class="bubble"><div>' + escH(text) + '</div>'
+          + '<div class="bubble-meta"><span>' + roleLabel(role) + ' · ' + ts(new Date(t)) + '</span>' + metaRight + '</div></div>';
+        box.appendChild(row);
+      }
+      state.messages.forEach(function (m) {
+        var chip = '';
+        if (m.sentiment) {
+          chip = '<span class="chip ' + SENT_MOODS[sentMood(m.sentiment)].cls + '" title="' + rawText(m.sentiment) + '">' + moodText(m.sentiment) + '</span>';
+        }
+        else if (m.pending) chip = '<span class="chip">sending…</span>';
+        else if (m.failed) chip = '<span class="chip neg">failed</span>';
+        // ws = this turn came in over the socket (live call transcript), not from this page's analyzeContent
+        if (m.src === 'ws') chip += '<span class="chip" title="Received over the UI connector">ws</span>';
+        addRow(m.role, m.text, m.failed ? ' failed' : '', chip, m.t);
+      });
+      interimRoles.forEach(function (r) {
+        addRow(r, state.interim[r].text, ' interim', '<span class="chip warn">speaking…</span>', state.interim[r].t);
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+    var EMPTY_COACH = '<div class="empty">Next best actions and suggested responses appear here.</div>';
+    var EMPTY_SUGS = '<div class="empty">Suggestions appear here as the conversation goes on.</div>';
+    var EMPTY_NOTIFS = '<div class="empty">Every Agent Assist notification from the socket (and from analyzeContent) lands here, newest first.</div>';
+    function resetCallUi() {
+      state.messages = [];
+      state.interim = {};
+      state.notifs = [];
+      stream.turns = 0; stream.notifs = 0; syncStream();
+      renderTranscript();
+      renderSentiment();
+      $('sum-panel').innerHTML = '<div class="empty">Generated when the call ends, or on demand.</div>';
+      $('sug-panel').innerHTML = EMPTY_SUGS;
+      $('sug-count').textContent = '—';
+      $('coach-panel').innerHTML = EMPTY_COACH;
+      $('coach-meta').textContent = '—';
+      renderNotifs();
+    }
+
+    // ══ agent assist: parsing ═════════════════════════════════
+    /* The interpreter may forward Dialogflow payloads as-is (camelCase), re-keyed
+       (snake_case), wrapped in {type, payload|data}, or with payload as a JSON
+       string. Everything below reads both key styles and unwraps strings, so the
+       same parser handles socket frames and analyzeContent / searchKnowledge
+       responses. Unknown shapes still reach the feed as "Other" with raw JSON. */
+    function snake(k) { return k.replace(/[A-Z]/g, function (c) { return '_' + c.toLowerCase(); }); }
+    function camel(k) { return k.replace(/_([a-z])/g, function (_, c) { return c.toUpperCase(); }); }
+    function g(o, k) {
+      if (!o || typeof o !== 'object') return undefined;
+      return o[k] !== undefined ? o[k] : o[snake(k)];
+    }
+    function obj(v) {
+      // unwrap JSON strings, and base64 JSON (raw Pub/Sub push envelopes)
+      if (typeof v !== 'string') return v;
+      var s = v.trim();
+      if (/^[\[{]/.test(s)) return parseMaybe(s);
+      if (s.length > 16 && /^[A-Za-z0-9+/=_-]+$/.test(s)) {
+        try {
+          var dec = new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), function (c) { return c.charCodeAt(0); }));
+          if (/^\s*[\[{]/.test(dec)) return parseMaybe(dec);
+        } catch (e) { }
+      }
+      return v;
+    }
+    function arr(v) { v = obj(v); return Array.isArray(v) ? v : (v && typeof v === 'object' ? [v] : []); }
+    function str(v) { return typeof v === 'string' ? v : (v == null ? '' : String(v)); }
+
+    var KINDS = {
+      action: { label: 'Next best action', group: 'coach', cls: 'pos' },
+      response: { label: 'Suggested response', group: 'coach', cls: 'pos' },
+      instruction: { label: 'Instruction matched', group: 'coach', cls: '' },
+      freeform: { label: 'Generator', group: 'coach', cls: '' },
+      knowledge: { label: 'Knowledge assist', group: 'knowledge', cls: '' },
+      search: { label: 'Knowledge search', group: 'knowledge', cls: '' },
+      faq: { label: 'FAQ', group: 'faq', cls: '' },
+      article: { label: 'Article', group: 'faq', cls: '' },
+      smart: { label: 'Smart reply', group: 'smart', cls: '' },
+      dialogflow: { label: 'Dialogflow assist', group: 'other', cls: '' },
+      intent: { label: 'Intent', group: 'other', cls: '' },
+      summary: { label: 'Summary', group: 'summary', cls: '' },
+      error: { label: 'Error', group: 'error', cls: 'neg' }
+    };
+    var COACH_KINDS = ['action', 'response', 'instruction', 'freeform'];
+    var SUG_KINDS = ['knowledge', 'search', 'faq', 'article', 'smart', 'dialogflow', 'intent'];
+
+    function collectAssist(root) {
+      var items = [];
+      function add(kind, title, text, extra) {
+        title = str(title); text = str(text);
+        if (!title && !text) return;
+        var it = { kind: kind, title: title, text: text };
+        if (extra) Object.keys(extra).forEach(function (k) { it[k] = extra[k]; });
+        items.push(it);
+      }
+      function links(list) {
+        return arr(list).map(function (s) {
+          return { title: str(g(s, 'title') || g(s, 'uri')), uri: str(g(s, 'uri')), snippet: str(g(s, 'snippet') || g(s, 'text')) };
+        }).filter(function (l) { return l.title || l.uri; });
+      }
+      var H = {
+        // AI coach (generator) — GeneratorSuggestion.agentCoachingSuggestion
+        agentCoachingSuggestion: function (c) {
+          var instr = arr(g(c, 'applicableInstructions'));
+          function srcNames(s) {
+            return arr(g(s, 'instructionIndexes')).map(function (i) { return str(g(instr[i], 'displayName')); }).filter(Boolean);
+          }
+          function isRepeat(x) { var d = g(x, 'duplicateCheckResult'); return !!(d && arr(g(d, 'duplicateSuggestions')).length); }
+          instr.forEach(function (i) {
+            add('instruction', g(i, 'displayName') || 'Instruction', g(i, 'agentAction') || g(i, 'displayDetails') || g(i, 'condition'));
+          });
+          arr(g(c, 'agentActionSuggestions')).forEach(function (a) {
+            add('action', '', g(a, 'agentAction'), { from: srcNames(g(a, 'sources')), repeat: isRepeat(a) });
+          });
+          arr(g(c, 'sampleResponses')).forEach(function (r) {
+            add('response', '', g(r, 'responseText'), { from: srcNames(g(r, 'sources')), repeat: isRepeat(r), usable: true });
+          });
+        },
+        freeFormSuggestion: function (f) { add('freeform', '', g(f, 'response'), { usable: true }); },
+        summarySuggestion: function (s) {
+          arr(g(s, 'summarySections')).forEach(function (x) { add('summary', g(x, 'section'), g(x, 'summary')); });
+        },
+        knowledgeAssistAnswer: function (k) {
+          var q = g(g(k, 'suggestedQuery'), 'queryText');
+          var ans = g(k, 'suggestedQueryAnswer') || {};
+          var gen = g(ans, 'generativeSource');
+          var faqSrc = g(ans, 'faqSource');
+          add('knowledge', q ? 'Q: ' + q : '', g(ans, 'answerText'), {
+            links: links(gen ? g(gen, 'snippets') : []),
+            sub: faqSrc ? 'FAQ: ' + str(g(faqSrc, 'question')) : '',
+            usable: true
+          });
+        },
+        faqAnswers: function (v) {
+          arr(v).forEach(function (a) {
+            var c = g(a, 'confidence');
+            add('faq', g(a, 'question') ? 'Q: ' + g(a, 'question') : '', g(a, 'answer'), {
+              sub: c != null ? 'confidence ' + Number(c).toFixed(2) : '', usable: true
+            });
+          });
+        },
+        articleAnswers: function (v) {
+          arr(v).forEach(function (a) {
+            add('article', g(a, 'title'), arr(g(a, 'snippets')).map(str).join(' … '),
+              { links: g(a, 'uri') ? [{ title: str(g(a, 'uri')), uri: str(g(a, 'uri')) }] : [] });
+          });
+        },
+        smartReplyAnswers: function (v) {
+          arr(v).forEach(function (a) { add('smart', '', g(a, 'reply'), { usable: true }); });
+        },
+        dialogflowAssistAnswer: function (a) {
+          var qr = g(a, 'queryResult');
+          var it = g(a, 'intentSuggestion');
+          add('dialogflow', it ? g(it, 'displayName') : '', qr ? (g(qr, 'fulfillmentText') || g(g(qr, 'intent'), 'displayName')) : '');
+        },
+        intentSuggestion: function (i) { add('intent', g(i, 'displayName'), g(i, 'description')); },
+        // searchKnowledge response
+        answers: function (v, walk) {
+          var list = arr(v);
+          if (!list.some(function (a) { return typeof g(a, 'answer') === 'string'; })) { walk(v); return; }
+          list.forEach(function (a) {
+            add('search', '', g(a, 'answer'), { links: links(g(a, 'answerSources')), usable: true });
+          });
+        },
+        // SuggestionResult.error (google.rpc.Status)
+        error: function (e, walk) {
+          if (e && typeof e === 'object' && (g(e, 'message') || g(e, 'code'))) add('error', 'Error ' + str(g(e, 'code')), g(e, 'message'));
+          else walk(e);
+        }
+      };
+      H.articleSuggestions = H.articleAnswers;
+      function walk(o, d) {
+        o = obj(o);
+        if (!o || typeof o !== 'object' || (d || 0) > 12) return;
+        if (Array.isArray(o)) { o.forEach(function (x) { walk(x, (d || 0) + 1); }); return; }
+        Object.keys(o).forEach(function (k) {
+          var h = H[camel(k)];
+          if (h) { try { h(obj(o[k]), function (x) { walk(x, (d || 0) + 1); }); } catch (e) { log('assist parse', 'w', k + ': ' + e.message); } }
+          else walk(o[k], (d || 0) + 1);
+        });
+      }
+      walk(root, 0);
+      return items;
+    }
+
+    // ══ agent assist: rendering ═══════════════════════════════
+    async function copyText(t) {
+      try { await navigator.clipboard.writeText(t); log('copied', 'ev', t.slice(0, 60)); }
+      catch (e) { log('copy', 'w', 'clipboard blocked: ' + t); }
+    }
+    function useAsAgentReply(t) {
+      var inp = $('inp-agent-msg');
+      inp.value = t;
+      inp.focus();
+      log('suggestion used', 'ev', 'put in the agent box — press Send to post it');
+    }
+    function sugCard(item, opts) {
+      opts = opts || {};
+      var k = KINDS[item.kind] || { label: item.kind, cls: '' };
+      var c = document.createElement('div');
+      c.className = 'sug-card' + (item.kind === 'action' ? ' action' : '') + (item.kind === 'error' ? ' error' : '');
+      var html = '';
+      if (!opts.noType) html += '<div class="sug-type">' + escH(k.label) + (item.repeat ? ' · repeat' : '') + '</div>';
+      if (item.title) html += '<div class="sug-title">' + escH(item.title) + '</div>';
+      if (item.text) html += '<div class="sug-text">' + escH(item.text) + '</div>';
+      if (item.links && item.links.length) {
+        html += '<div class="sug-links">' + item.links.map(function (l) {
+          var safe = /^https?:\/\//i.test(l.uri) ? l.uri : '';
+          return safe ? '<a href="' + escH(safe) + '" target="_blank" rel="noopener" title="' + escH(l.snippet || '') + '">' + escH(l.title) + '</a>'
+            : '<span class="hint" style="margin:0">' + escH(l.title) + '</span>';
+        }).join('') + '</div>';
+      }
+      var foot = '';
+      var note = [item.sub, item.from && item.from.length ? 'from: ' + item.from.join(', ') : ''].filter(Boolean).join(' · ');
+      foot += '<span class="hint">' + escH(note) + '</span>';
+      if (item.usable) foot += '<button class="btn-sm" data-act="use">Use</button>';
+      if (item.text) foot += '<button class="btn-sm" data-act="copy">Copy</button>';
+      html += '<div class="sug-foot">' + foot + '</div>';
+      c.innerHTML = html;
+      c.addEventListener('click', function (e) {
+        var act = e.target && e.target.getAttribute && e.target.getAttribute('data-act');
+        if (act === 'use') useAsAgentReply(item.text);
+        if (act === 'copy') copyText(item.text);
+      });
+      return c;
+    }
+    function renderCoach(items, source) {
+      var panel = $('coach-panel');
+      var actions = items.filter(function (i) { return i.kind === 'action'; });
+      var responses = items.filter(function (i) { return i.kind === 'response' || i.kind === 'freeform'; });
+      var instr = items.filter(function (i) { return i.kind === 'instruction'; });
+      panel.innerHTML = '';
+      function section(title, list, mapFn) {
+        if (!list.length) return;
+        var s = document.createElement('div');
+        s.className = 'sum-section';
+        s.innerHTML = '<h4>' + escH(title) + '</h4>';
+        var box = document.createElement('div');
+        box.className = 'sug-panel';
+        list.forEach(function (i) { box.appendChild(mapFn(i)); });
+        s.appendChild(box);
+        panel.appendChild(s);
+      }
+      section('Next best actions', actions, function (i) { return sugCard(i, { noType: true }); });
+      section('Suggested responses', responses, function (i) { return sugCard(i, { noType: true }); });
+      if (instr.length) {
+        var s = document.createElement('div');
+        s.className = 'sum-section';
+        s.innerHTML = '<h4>Instructions matched</h4><div class="caps">' + instr.map(function (i) {
+          return '<span class="chip" title="' + escH(i.text) + '">' + escH(i.title) + '</span>';
+        }).join('') + '</div>';
+        panel.appendChild(s);
+      }
+      $('coach-meta').textContent = source + ' · ' + ts();
+    }
+    function renderSuggestions(items, source) {
+      var panel = $('sug-panel');
+      $('sug-count').textContent = items.length + ' suggestion' + (items.length > 1 ? 's' : '') + ' · ' + source;
+      panel.innerHTML = '';
+      items.forEach(function (item) { panel.appendChild(sugCard(item)); });
+    }
+    function applyAssist(items, source) {
+      // each panel keeps its previous content when a batch has nothing for it
+      var coach = items.filter(function (i) { return COACH_KINDS.indexOf(i.kind) >= 0; });
+      var sugs = items.filter(function (i) { return SUG_KINDS.indexOf(i.kind) >= 0; });
+      var sums = items.filter(function (i) { return i.kind === 'summary'; });
+      if (coach.length) renderCoach(coach, source);
+      if (sugs.length) renderSuggestions(sugs, source);
+      if (sums.length) {
+        var sections = {};
+        sums.forEach(function (s) { sections[s.title || 'Summary'] = s.text; });
+        renderSummary({ sections: sections }, source + ' (generator)');
+      }
+      items.filter(function (i) { return i.kind === 'error'; }).forEach(function (e) { log('assist error', 'err', e.title + ' ' + e.text); });
+    }
+
+    // ══ agent assist: notification feed ═══════════════════════
+    var CALL_EVENTS = /CONVERSATION_STARTED|CONVERSATION_FINISHED|HUMAN_INTERVENTION_NEEDED|UNRECOVERABLE_ERROR/i;
+    var MAX_NOTIFS = 200;
+    function addNotif(n) {
+      // n = {src, type, items, event, summary, other, raw}
+      var groups = {};
+      n.items.forEach(function (i) { groups[(KINDS[i.kind] || {}).group || 'other'] = 1; });
+      if (n.event) groups.event = 1;
+      if (n.summary) groups.summary = 1;
+      if (n.other || !Object.keys(groups).length) groups.other = 1;
+      n.groups = groups;
+      n.t = Date.now();
+      state.notifs.unshift(n);
+      if (state.notifs.length > MAX_NOTIFS) state.notifs.length = MAX_NOTIFS;
+      if (n.src === 'WS') { stream.notifs++; syncStream(); }
+      renderNotifs();
+    }
+    function notifPreview(n) {
+      if (n.event) return n.event.replace(/_/g, ' ').toLowerCase();
+      var order = ['error', 'action', 'response', 'freeform', 'knowledge', 'search', 'faq', 'article', 'smart', 'summary', 'dialogflow', 'intent', 'instruction'];
+      var sorted = n.items.slice().sort(function (a, b) { return order.indexOf(a.kind) - order.indexOf(b.kind); });
+      var lines = sorted.slice(0, 3).map(function (i) {
+        return '• ' + (KINDS[i.kind] || { label: i.kind }).label + ': ' + (i.text || i.title).replace(/\s+/g, ' ').slice(0, 140);
+      });
+      if (n.items.length > 3) lines.push('+ ' + (n.items.length - 3) + ' more');
+      if (!lines.length && n.summary) lines.push('Summary received');
+      if (!lines.length) lines.push(JSON.stringify(n.raw).slice(0, 160));
+      return lines.join('\n');
+    }
+    function renderNotifs() {
+      var feed = $('notif-feed');
+      var f = $('notif-filter').value;
+      var list = state.notifs.filter(function (n) { return f === 'all' || n.groups[f]; });
+      $('notif-count').textContent = list.length === state.notifs.length ? String(state.notifs.length) : list.length + ' / ' + state.notifs.length;
+      if (!list.length) { feed.innerHTML = state.notifs.length ? '<div class="empty">Nothing for this filter yet.</div>' : EMPTY_NOTIFS; return; }
+      feed.innerHTML = '';
+      list.forEach(function (n) {
+        var e = document.createElement('div');
+        var bad = n.groups.error || /UNRECOVERABLE/i.test(n.event || '');
+        var warn = /HUMAN_INTERVENTION/i.test(n.event || '');
+        e.className = 'notif' + (bad ? ' err' : warn ? ' warn' : '');
+        var kinds = {};
+        n.items.forEach(function (i) { kinds[i.kind] = (kinds[i.kind] || 0) + 1; });
+        var chips = Object.keys(kinds).map(function (k) {
+          var m = KINDS[k] || { label: k, cls: '' };
+          return '<span class="chip ' + m.cls + '">' + escH(m.label) + (kinds[k] > 1 ? ' ×' + kinds[k] : '') + '</span>';
+        }).join('');
+        if (n.event) chips = '<span class="chip ' + (bad ? 'neg' : warn ? 'warn' : '') + '">' + escH(n.event) + '</span>' + chips;
+        if (n.summary && !kinds.summary) chips += '<span class="chip">Summary</span>';
+        if (!chips) chips = '<span class="chip">Other</span>';
+        e.innerHTML = '<div class="notif-head">' + chips + '<span>' + escH(n.src) + (n.type ? ' · ' + escH(n.type) : '') + '</span>'
+          + '<span class="when">' + ts(new Date(n.t)) + '</span></div>'
+          + '<div class="notif-body">' + escH(notifPreview(n)) + '</div>'
+          + '<details><summary>Raw</summary><pre class="raw"></pre></details>';
+        // fill raw JSON only when opened: frames can be large
+        var det = e.querySelector('details');
+        det.addEventListener('toggle', function () {
+          if (det.open) det.querySelector('pre').textContent = JSON.stringify(n.raw, null, 2);
+        });
+        feed.appendChild(e);
+      });
+    }
+
+    // ══ summary ═══════════════════════════════════════════════
+    function parseMaybe(v) {
+      if (typeof v === 'string') { try { return JSON.parse(v); } catch (e) { return null; } }
+      return v || null;
+    }
+    function findSummary(o) {
+      if (!o || typeof o !== 'object') return null;
+      if (o.last_summary_text || o.last_summary_sections)
+        return { text: o.last_summary_text || '', sections: parseMaybe(o.last_summary_sections) };
+      var s = o.summary || (o.suggestConversationSummaryResponse && o.suggestConversationSummaryResponse.summary);
+      if (typeof s === 'string' && s) return { text: s };
+      if (s && typeof s === 'object') {
+        if (s.text || s.textSections) return { text: s.text || '', sections: s.textSections };
+        if (s.last_summary_text || s.last_summary_sections)
+          return { text: s.last_summary_text || '', sections: parseMaybe(s.last_summary_sections) };
+      }
+      return findSummary(o.payload) || findSummary(o.data);
+    }
+    function renderSummary(sum, source) {
+      var panel = $('sum-panel');
+      var html = '';
+      var sections = sum.sections && typeof sum.sections === 'object' ? sum.sections : null;
+      var keys = sections ? Object.keys(sections) : [];
+      if (keys.length) {
+        keys.forEach(function (k) {
+          html += '<div class="sum-section"><h4>' + escH(k) + '</h4><p>' + escH(sections[k]) + '</p></div>';
+        });
+      } else if (sum.text) {
+        html += '<div class="sum-section"><p>' + escH(sum.text) + '</p></div>';
+      } else {
+        return false;
+      }
+      html += '<div class="hint">From ' + escH(source) + ' · ' + ts() + '</div>';
+      panel.innerHTML = html;
+      return true;
+    }
+    async function summarize() {
+      if (!state.convName) { log('summary', 'w', 'no conversation'); return; }
+      var d = await dfCall('POST', state.convName + '/suggestions:suggestConversationSummary', { contextSize: cfg.ctxSize });
+      if (!d) return;
+      log('summary', 'ev', d);
+      var sum = findSummary(d);
+      if (!sum || !renderSummary(sum, 'Dialogflow')) {
+        $('sum-panel').innerHTML = '<div class="empty">Summary came back empty. Check that the profile has the CONVERSATION_SUMMARIZATION feature and the call has enough turns.</div>';
+      }
+    }
+
+    // ══ profile ═══════════════════════════════════════════════
+    function renderCaps(p) {
+      var ha = (p && p.humanAgentAssistantConfig) || {};
+      var feats = [];
+      ['humanAgentSuggestionConfig', 'endUserSuggestionConfig'].forEach(function (k) {
+        var c = ha[k];
+        if (c && c.featureConfigs) c.featureConfigs.forEach(function (f) {
+          if (f.suggestionFeature && f.suggestionFeature.type) feats.push(f.suggestionFeature.type);
+        });
+      });
+      var sentiment = !!(ha.messageAnalysisConfig && ha.messageAnalysisConfig.enableSentimentAnalysis);
+      var summary = feats.indexOf('CONVERSATION_SUMMARIZATION') >= 0;
+      var notif = !!((ha.notificationConfig && ha.notificationConfig.topic)
+        || (p.notificationConfig && p.notificationConfig.topic)
+        || (p.newMessageEventNotificationConfig && p.newMessageEventNotificationConfig.topic));
+      function chip(on, label) { return '<span class="chip ' + (on ? 'pos' : 'warn') + '">' + (on ? '✓ ' : '✗ ') + label + '</span>'; }
+      $('caps').innerHTML = chip(sentiment, 'Sentiment') + chip(summary, 'Summary') + chip(notif, 'Pub/Sub');
+      $('caps').title = feats.length ? 'Features: ' + feats.join(', ') : 'No suggestion features found';
+      if (!sentiment) log('profile', 'w', 'sentiment analysis is off on this profile — no sentiment scores will come back');
+      if (!notif) log('profile', 'w', 'no Pub/Sub topic on this profile — the interpreter and WS stream will stay quiet');
+    }
+    $('btn-set-profile').addEventListener('click', async function () {
+      var v = $('inp-profile').value.trim(); if (!v) return;
+      state.profileName = v;
+      Shared.LS.set('tv_simProfile_' + Shared.env(), v);
+      var p = v.split('/');
+      state.project = p[1] || '';
+      state.location = p[3] || '';
+      syncMeta();
+      log('profile set', 'ev', v);
+      var d = await dfCall('GET', state.profileName);
+      if (d) { log('profile', 'ev', d); renderCaps(d); }
+    });
+
+    // ══ call lifecycle ════════════════════════════════════════
+    async function addParticipant(role) {
+      var d = await dfCall('POST', state.convName + '/participants', { role: role });
+      return d ? d.name : '';
+    }
+    async function ensureParticipants() {
+      var d = await dfCall('GET', state.convName + '/participants');
+      var list = (d && d.participants) || [];
+      state.userName = ''; state.agentName = '';
+      list.forEach(function (p) {
+        if (p.role === 'END_USER' && !state.userName) state.userName = p.name;
+        if (p.role === 'HUMAN_AGENT' && !state.agentName) state.agentName = p.name;
+      });
+      if (!state.userName) state.userName = await addParticipant('END_USER');
+      if (!state.agentName) state.agentName = await addParticipant('HUMAN_AGENT');
+      syncMeta();
+      return !!(state.userName && state.agentName);
+    }
+    async function startCall() {
+      if (!state.profileName) { log('call', 'w', 'set a conversation profile first'); return false; }
+      if (play.running === false && state.callStatus === 'active') {
+        log('call', 'w', 'ending the previous call is up to you — starting a new one alongside it');
+      }
+      setCallStatus('starting');
+      closeStream('new call');
+      resetCallUi();
+      state.userName = ''; state.agentName = ''; state.convName = '';
+
+      var path = 'projects/' + state.project + '/locations/' + state.location + '/conversations';
+      var d = await dfCall('POST', path, { conversationProfile: state.profileName });
+      if (!d) { setCallStatus('idle'); return false; }
+      state.convName = d.name;
+      parseConvPath(d.name);
+      $('inp-conv-existing').value = d.name;
+      $('inp-ws-conv').value = d.name;
+      log('conversation created', 'ev', d.name);
+
+      state.userName = await addParticipant('END_USER');
+      state.agentName = await addParticipant('HUMAN_AGENT');
+      syncMeta();
+      if (!state.userName || !state.agentName) { setCallStatus('idle'); log('call', 'err', 'could not add participants'); return false; }
+      log('participants added', 'ev', 'customer + agent');
+
+      setCallStatus('active');
+      if ($('opt-auto-ws').checked && Shared.hasWsUrl()) await connectStream();
+      return true;
+    }
+    async function endCall() {
+      if (!state.convName) { log('call', 'w', 'no call to end'); return; }
+      setCallStatus('ending');
+      // summarize first so the summary is never blocked by the conversation being closed
+      if ($('opt-sum-on-end').checked) await summarize();
+      var d = await dfCall('POST', state.convName + ':complete', null);
+      if (d) {
+        setCallStatus('ended');
+        log('call ended', 'ev', d.lifecycleState || 'COMPLETED');
+        if (stream.ws) log('ws', '', 'kept open so the connector can deliver CONVERSATION_FINISHED and the summary');
+      } else {
+        setCallStatus('active');
+      }
+    }
+    async function loadHistory() {
+      var d = await dfCall('GET', state.convName + '/messages?pageSize=100');
+      var list = (d && d.messages) || [];
+      list.sort(function (a, b) { return String(a.createTime).localeCompare(String(b.createTime)); });
+      state.messages = list.map(function (m) {
+        return {
+          role: normRole(m.participantRole) || 'END_USER',
+          text: m.content || '',
+          sentiment: readSentiment(m),
+          name: m.name || '',
+          src: 'api',
+          t: m.createTime ? Date.parse(m.createTime) : Date.now()
+        };
+      });
+      renderTranscript();
+      renderSentiment();
+      if (list.length) log('history', 'ev', list.length + ' messages loaded');
+    }
+    var resuming = false;
+    async function resumeCall() {
+      if (resuming) return;
+      resuming = true;
+      try { await doResume(); } finally { resuming = false; }
+    }
+    async function doResume() {
+      var v = $('inp-conv-existing').value.trim(); if (!v) return;
+      closeStream('resume');
+      resetCallUi();
+      state.convName = v;
+      parseConvPath(v);
+      $('inp-ws-conv').value = v;
+      syncMeta();
+      log('resuming', '', v);
+      var conv = await dfCall('GET', v);
+      if (!conv) return;
+      if (!state.profileName && conv.conversationProfile) {
+        state.profileName = conv.conversationProfile;
+        $('inp-profile').value = conv.conversationProfile;
+      }
+      if (!(await ensureParticipants())) { log('call', 'err', 'could not resolve participants'); return; }
+      await loadHistory();
+      if (conv.lifecycleState === 'COMPLETED') {
+        setCallStatus('ended');
+        log('call', 'w', 'this conversation is already completed — you can read it and summarize, but not add turns');
+      } else {
+        setCallStatus('active');
+        if ($('opt-auto-ws').checked && Shared.hasWsUrl()) await connectStream();
+      }
+    }
+    $('btn-start-call').addEventListener('click', startCall);
+    $('btn-end-call').addEventListener('click', endCall);
+    $('btn-resume').addEventListener('click', resumeCall);
+    $('btn-summary').addEventListener('click', summarize);
+
+    // ══ sending turns ═════════════════════════════════════════
+    async function sendAs(role, text) {
+      if (!callActive()) { log('call', 'w', 'start a call first'); return null; }
+      var who = role === 'END_USER' ? state.userName : state.agentName;
+      var msg = { role: role, text: text, sentiment: null, pending: true, t: Date.now(), src: 'api' };
+      state.messages.push(msg);
+      renderTranscript();
+      var d = await dfCall('POST', who + ':analyzeContent', { textInput: { languageCode: cfg.lang, text: text } });
+      msg.pending = false;
+      if (!d) { msg.failed = true; renderTranscript(); renderSentiment(); return null; }
+      // the WS echo of this turn may already have filled these in
+      msg.sentiment = readSentiment(d.message) || msg.sentiment;
+      if (d.message && d.message.name) msg.name = d.message.name;
+      renderTranscript();
+      renderSentiment();
+      log('analyzeContent ' + (role === 'END_USER' ? 'customer' : 'agent'), 'ev', d);
+      var results = {
+        humanAgentSuggestionResults: d.humanAgentSuggestionResults || [],
+        endUserSuggestionResults: d.endUserSuggestionResults || []
+      };
+      var items = collectAssist(results);
+      if (items.length) {
+        applyAssist(items, 'analyzeContent');
+        addNotif({ src: 'API', type: 'analyzeContent · ' + roleLabel(role).toLowerCase(), items: items, raw: results });
+      }
+      return d;
+    }
+    function bindComposer(inputId, btnId, role) {
+      async function send() {
+        var txt = $(inputId).value.trim();
+        if (!txt) return;
+        $(inputId).value = '';
+        await sendAs(role, txt);
+      }
+      $(btnId).addEventListener('click', send);
+      $(inputId).addEventListener('keydown', function (e) { if (e.key === 'Enter') send(); });
+    }
+    bindComposer('inp-user-msg', 'btn-send-user', 'END_USER');
+    bindComposer('inp-agent-msg', 'btn-send-agent', 'HUMAN_AGENT');
+
+    // ══ scripted call ═════════════════════════════════════════
+    // One turn per line: "C: …" is the customer, "A: …" is the agent. Anything else is reported, not sent.
+    function parseScript(src) {
+      var turns = [], issues = [];
+      String(src).split(/\r?\n/).forEach(function (line, i) {
+        line = line.trim();
+        if (!line) return;
+        var m = line.match(/^([CA])\s*:\s*(.+)$/i);
+        if (!m) { issues.push('Line ' + (i + 1) + ' skipped: ' + (/^[CA]\s*:$/i.test(line) ? 'no text after the speaker' : 'must start with C: or A:')); return; }
+        turns.push({ role: m[1].toUpperCase() === 'A' ? 'HUMAN_AGENT' : 'END_USER', text: m[2] });
+      });
+      return { turns: turns, issues: issues };
+    }
+    // Live check under the box: what Play will send, and which lines it can't use
+    function checkScript() {
+      var r = parseScript($('script').value);
+      var cust = r.turns.filter(function (x) { return x.role === 'END_USER'; }).length;
+      $('script-check').textContent = r.turns.length
+        ? 'Ready to play: ' + r.turns.length + ' turn' + (r.turns.length === 1 ? '' : 's') + ' (' + cust + ' customer, ' + (r.turns.length - cust) + ' agent)'
+        : 'Nothing to play yet.';
+      var shown = r.issues.slice(0, 5);
+      if (r.issues.length > 5) shown.push('…and ' + (r.issues.length - 5) + ' more');
+      $('script-issues').textContent = shown.join('\n');
+      $('btn-play').disabled = play.running || !r.turns.length;
+      return r;
+    }
+    function setScript(text) {
+      $('script').value = text;
+      $('script').scrollTop = 0;
+      $('script-progress').textContent = '';
+      checkScript();
+    }
+    $('script').addEventListener('input', checkScript);
+    $('btn-script-clear').addEventListener('click', function () { setScript(''); $('script').focus(); });
+    $('btn-script-sample').addEventListener('click', function () { setScript(DEFAULT_SCRIPT); });
+    function setPlayUi() {
+      // the script is read once when Play is pressed, so lock it while it runs
+      $('script').readOnly = play.running;
+      ['btn-script-clear', 'btn-script-sample'].forEach(function (id) { $(id).disabled = play.running; });
+      $('btn-stop').disabled = !play.running;
+      $('btn-pause').disabled = !play.running;
+      $('btn-pause').textContent = play.paused ? '▶ Resume' : '❚❚ Pause';
+      checkScript();
+    }
+    async function waitDelay(ms) {
+      var end = Date.now() + ms;
+      while (Date.now() < end && !play.stop && !play.paused) await sleep(Math.min(200, end - Date.now()));
+    }
+    // Holds before turn i while paused. The call and the WS stay open, so late suggestions still arrive.
+    async function waitWhilePaused(turns, i, conv) {
+      if (!play.paused) return;
+      var next = turns[i];
+      $('script-progress').textContent = 'paused · ' + i + ' of ' + turns.length + ' sent';
+      $('script-next').textContent = 'Next, ' + roleLabel(next.role) + ': ' + next.text;
+      log('script', 'ev', 'paused before turn ' + (i + 1));
+      while (play.paused && !play.stop && callActive() && state.convName === conv) await sleep(100);
+      $('script-next').textContent = '';
+      if (!play.stop && callActive() && state.convName === conv) log('script', 'ev', 'resumed at turn ' + (i + 1));
+    }
+    async function playScript() {
+      if (play.running) return;
+      var parsed = checkScript(), turns = parsed.turns;
+      parsed.issues.forEach(function (x) { log('script', 'w', x); });
+      if (!turns.length) { log('script', 'w', 'nothing to play'); return; }
+      play.running = true; play.stop = false; play.paused = false; setPlayUi();
+      try {
+        if (!callActive() && !(await startCall())) return;
+        var conv = state.convName, result = 'done';
+        for (var i = 0; i < turns.length; i++) {
+          await waitWhilePaused(turns, i, conv);
+          if (play.stop) { result = 'stopped'; break; }
+          // the call was ended or replaced (possible while paused): never send the rest into another call
+          if (!callActive() || state.convName !== conv) {
+            result = 'stopped · call ended';
+            log('script', 'w', 'stopped before turn ' + (i + 1) + ': the call it was playing into is no longer active');
+            break;
+          }
+          $('script-progress').textContent = 'turn ' + (i + 1) + ' / ' + turns.length;
+          var ok = await sendAs(turns[i].role, turns[i].text);
+          if (!ok) { result = 'stopped · turn ' + (i + 1) + ' failed'; log('script', 'err', 'stopped at turn ' + (i + 1)); break; }
+          // read the delay each time, so it can be changed while paused
+          if (i < turns.length - 1) await waitDelay(Math.max(0, parseFloat($('script-delay').value) || 0) * 1000);
+        }
+        $('script-progress').textContent = result;
+        if (result === 'done' && $('script-end').checked && callActive()) await endCall();
+      } finally {
+        play.running = false; play.paused = false; $('script-next').textContent = ''; setPlayUi();
+      }
+    }
+    $('btn-play').addEventListener('click', playScript);
+    $('btn-pause').addEventListener('click', function () {
+      if (!play.running) return;
+      play.paused = !play.paused;
+      // a turn already on its way can't be recalled; the pause takes effect right after it
+      if (play.paused) $('script-progress').textContent = 'pausing…';
+      setPlayUi();
+    });
+    $('btn-stop').addEventListener('click', function () { play.stop = true; });
+
+    // ══ knowledge search ══════════════════════════════════════
+    $('btn-search').addEventListener('click', async function () {
+      var q = $('inp-knowledge').value.trim(); if (!q) return;
+      if (!state.convName) { log('search', 'w', 'start a call first'); return; }
+      var d = await dfCall('POST', state.convName + '/suggestions:searchKnowledge', {
+        parent: 'projects/' + state.project + '/locations/' + state.location,
+        query: { languageCode: cfg.lang, text: q },
+        conversationProfile: state.profileName,
+        sessionId: state.convName.split('/')[5]
+      });
+      if (!d) return;
+      log('searchKnowledge', 'ev', d);
+      var items = collectAssist(d);
+      if (!items.length) { log('searchKnowledge', 'w', 'no answers for "' + q + '"'); return; }
+      applyAssist(items, 'searchKnowledge');
+      addNotif({ src: 'API', type: 'searchKnowledge', items: items, raw: d });
+    });
+
+    // ══ connector frames: transcripts ═════════════════════════
+    function normRole(r) {
+      r = String(r || '').toUpperCase();
+      if (!r) return '';
+      if (/AUTOMATED|VIRTUAL|BOT/.test(r)) return 'AUTOMATED_AGENT';
+      if (/AGENT|REP/.test(r)) return 'HUMAN_AGENT';
+      if (/END_USER|CUSTOMER|CALLER|USER/.test(r)) return 'END_USER';
+      return '';
+    }
+    function roleOf(o) {
+      var keys = ['participantRole', 'role', 'speaker', 'speakerRole', 'participantType'];
+      for (var i = 0; i < keys.length; i++) {
+        var r = normRole(g(o, keys[i]));
+        if (r) return r;
+      }
+      var p = str(g(o, 'participant'));
+      if (p && state.userName && p === state.userName) return 'END_USER';
+      if (p && state.agentName && p === state.agentName) return 'HUMAN_AGENT';
+      return '';
+    }
+    function readAnySentiment(o) {
+      var s = readSentiment(o);
+      if (s) return s;
+      var f = g(o, 'sentiment');
+      if (f && typeof f === 'object' && (f.score != null || f.magnitude != null)) return { score: +f.score || 0, magnitude: +f.magnitude || 0 };
+      return null;
+    }
+    function timeOf(o) {
+      var v = g(o, 'createTime') || g(o, 'timestamp') || g(o, 'ts') || g(o, 'sendTime');
+      if (v == null) return Date.now();
+      if (typeof v === 'number') return v < 1e12 ? v * 1000 : v;
+      var p = Date.parse(v);
+      return isNaN(p) ? Date.now() : p;
+    }
+    function asTurn(o, role) {
+      var text = '';
+      ['content', 'text', 'transcript', 'utterance'].some(function (k) {
+        var v = g(o, k); if (typeof v === 'string' && v.trim()) { text = v.trim(); return true; } return false;
+      });
+      if (!text || !role) return null;
+      var name = str(g(o, 'name'));
+      if (name.indexOf('/messages/') < 0) name = str(g(o, 'messageId') || g(o, 'messageName'));
+      var fin = g(o, 'isFinal');
+      return { role: role, text: text, name: name, sentiment: readAnySentiment(o), t: timeOf(o), final: fin === false ? false : true };
+    }
+    // Only these keys are followed, so text inside suggestion payloads is never mistaken for a turn.
+    var TURN_KEYS = ['newMessagePayload', 'newRecognitionResultPayload', 'recognitionResult', 'message', 'turn',
+      'transcript', 'payload', 'data', 'turns', 'messages', 'history', 'items', 'event'];
+    function extractTurns(root) {
+      var out = [];
+      (function walk(o, d, inherited) {
+        o = obj(o);
+        if (!o || typeof o !== 'object' || d > 6) return;
+        if (Array.isArray(o)) { o.forEach(function (x) { walk(x, d + 1, inherited); }); return; }
+        var role = roleOf(o) || inherited;
+        var t = asTurn(o, role);
+        if (t) { out.push(t); return; }
+        Object.keys(o).forEach(function (k) { if (TURN_KEYS.indexOf(camel(k)) >= 0) walk(o[k], d + 1, role); });
+      })(root, 0, '');
+      return out;
+    }
+    function normText(s) { return String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }
+    function matchExisting(t) {
+      var list = state.messages;
+      if (t.name) for (var i = list.length - 1; i >= 0; i--) if (list[i].name === t.name) return list[i];
+      // no name, or this page's analyzeContent hasn't returned yet: same role + text, not already paired
+      var norm = normText(t.text);
+      for (var j = list.length - 1, n = 0; j >= 0 && n < 40; j--, n++) {
+        var m = list[j];
+        if (m.matched || m.failed) continue;
+        if (m.role === t.role && normText(m.text) === norm && (!t.name || !m.name)) return m;
+      }
+      return null;
+    }
+    function ingestTurn(t) {
+      if (!t.final) { state.interim[t.role] = { text: t.text, t: t.t }; return; }
+      delete state.interim[t.role];
+      var ex = matchExisting(t);
+      if (ex) {
+        ex.matched = true;
+        if (!ex.sentiment && t.sentiment) ex.sentiment = t.sentiment;
+        if (!ex.name && t.name) ex.name = t.name;
+        return;
+      }
+      state.messages.push({ role: t.role, text: t.text, sentiment: t.sentiment, name: t.name, t: t.t, src: 'ws', matched: true });
+      stream.turns++;
+      if (state.callStatus === 'idle') setCallStatus('listening');
+    }
+    function adoptConversation(raw) {
+      // a live call this page didn't start: learn its name from the frames so Summary / KB search work
+      if (state.convName) return;
+      var mm = raw.match(/projects\/[^\/"\s]+\/locations\/[^\/"\s]+\/conversations\/[^\/"\s\\]+/);
+      if (!mm) return;
+      state.convName = mm[0];
+      parseConvPath(mm[0]);
+      if (!$('inp-conv-existing').value) $('inp-conv-existing').value = mm[0];
+      if (!$('inp-ws-conv').value) $('inp-ws-conv').value = mm[0];
+      syncMeta();
+      log('conversation', 'ev', 'picked up from the stream: ' + mm[0]);
+    }
+
+    // ══ connector frames: routing ═════════════════════════════
+    var ASSIST_TYPE = /SUGGEST|ASSIST|COACH|KNOWLEDGE|SUMMAR|FAQ|ARTICLE|SMART|GENERATOR/i;
+    function frameType(m) {
+      var p = obj(g(m, 'payload')) || obj(g(m, 'data')) || {};
+      return str(g(m, 'type') || g(m, 'event') || g(m, 'eventType') || g(m, 'messageType')
+        || (typeof p === 'object' ? g(p, 'type') : '') || '(untyped)');
+    }
+    function handleFrame(raw) {
+      stream.frames++;
+      var m;
+      try { m = JSON.parse(raw); } catch (e) { stream.last = '(text)'; syncStream(); log('frame', 'ev', raw); return; }
+      adoptConversation(String(raw));
+      (Array.isArray(m) ? m : [m]).forEach(handleOne);
+    }
+    function handleOne(m) {
+      m = obj(m);
+      if (!m || typeof m !== 'object') return;
+      var type = frameType(m);
+      stream.last = type;
+      syncStream();
+      log('ws frame ' + type, 'ev', m);
+
+      var turns = ASSIST_TYPE.test(type) ? [] : extractTurns(m);
+      if (turns.length) { turns.forEach(ingestTurn); renderTranscript(); renderSentiment(); }
+
+      var items = collectAssist(m);
+      if (items.length) applyAssist(items, 'UI connector');
+      var sum = findSummary(m);
+      if (sum) renderSummary(sum, 'UI connector');
+
+      var evm = (type + ' ' + str(g(obj(g(m, 'payload')) || {}, 'type'))).match(CALL_EVENTS);
+      var ev = evm ? evm[0].toUpperCase() : '';
+      if (ev === 'CONVERSATION_FINISHED' && (state.callStatus === 'listening' || state.callStatus === 'active')) setCallStatus('ended');
+      if (ev === 'CONVERSATION_STARTED' && state.callStatus === 'idle') setCallStatus('listening');
+
+      if (items.length || ev || sum) addNotif({ src: 'WS', type: type, items: items, event: ev, summary: !!sum, raw: m });
+      else if (!turns.length) addNotif({ src: 'WS', type: type, items: [], other: true, raw: m });
+    }
+
+    // ══ connector websocket (query token) ═════════════════════
+    var streamSeq = 0;   // bumped by every connect/close, so a connect still waiting for its token can tell it was replaced
+    function closeStream(reason) {
+      streamSeq++;
+      var ws = stream.ws;
+      if (!ws) return;
+      stream.ws = null;
+      try { ws.close(1000, reason || 'client disconnect'); } catch (e) { }
+    }
+    async function connectStream() {
+      var seq = ++streamSeq;
+      if (Shared.willFetchToken()) {
+        if (!stream.ws) { stream.status = 'fetching token'; syncStream(); setConn('pending', 'WS fetching token'); }
+        try { await Shared.ensureIdToken(); }
+        catch (ex) {
+          if (seq !== streamSeq) return;
+          log('ws token', 'err', ex.message);
+          if (!stream.ws) { stream.status = 'token error'; syncStream(); setConn('', 'WS token error'); }
+          return;
+        }
+        if (seq !== streamSeq) return;   // disconnected, or another connect started meanwhile
+      }
+
+      var target;
+      try { target = wsTarget(); }
+      catch (ex) { log('ws token', 'w', ex.message); return; }
+
+      // warn only: the connector is the authority, and it may run with auth disabled
+      var info = describeWsToken(Shared.idToken());
+      if (info.problem) log('ws token', 'w', info.problem);
+      syncMeta();
+
+      // watching a different live call: start from a clean screen (start/resume already reset)
+      var prevConv = stream.conv;
+      if (prevConv && target.convId && prevConv !== '(token only)' && prevConv !== target.convId && !callActive()) {
+        resetCallUi();
+        if (state.callStatus === 'listening' || state.callStatus === 'ended') setCallStatus('idle');
+      }
+      // let a history replay on connect pair up with turns already on screen instead of duplicating them
+      state.messages.forEach(function (m) { m.matched = false; });
+
+      closeStream('reconnect');
+
+      var ws;
+      try { ws = new WebSocket(target.url); }
+      catch (ex) { log('ws error', 'err', ex.message); return; }
+
+      stream.ws = ws; stream.conv = target.convId || '(token only)'; stream.frames = 0; stream.last = ''; stream.status = 'connecting';
+      syncStream(); setConn('pending', 'WS connecting');
+      log('ws connecting', '', Shared.maskWsUrl(target.url));
+
+      ws.onopen = function () {
+        if (stream.ws !== ws) return;
+        stream.status = 'open'; syncStream(); setConn('live', 'WS live');
+        log('ws open', 'ev', target.convId ? 'connected for ' + target.convId : 'connected with token only');
+      };
+      ws.onmessage = function (e) { if (stream.ws === ws) handleFrame(e.data); };
+      ws.onerror = function () { log('ws error', 'err', 'see close event for details'); };
+      ws.onclose = function (e) {
+        var detail = e.code + (e.reason ? ' ' + e.reason : '');
+        if (e.code === 1006) detail += ' — handshake rejected or unreachable. Check connector logs: expired token, wrong audience (WS_TOKEN_AUDIENCE), wrong token param name, or a conversation_id it does not accept (try "Never — token only" in Settings).';
+        if (e.code === 1008) detail += ' — rejected by the connector. Check the token is a valid, unexpired ID token and its aud matches WS_TOKEN_AUDIENCE.';
+        log('ws closed', e.code === 1000 ? 'w' : 'err', detail);
+        if (stream.ws === ws || stream.ws === null) {
+          if (stream.ws === ws) stream.ws = null;
+          stream.status = 'closed ' + e.code; syncStream(); setConn('', 'WS disconnected');
+        }
+      };
+    }
+
+    $('btn-ws-connect').addEventListener('click', connectStream);
+    $('btn-ws-disconnect').addEventListener('click', function () {
+      if (!stream.ws) {
+        if (stream.status === 'fetching token') { streamSeq++; stream.status = 'cancelled'; syncStream(); setConn('', 'WS not connected'); }
+        else log('ws', 'w', 'not connected');
+        return;
+      }
+      closeStream('client disconnect');
+    });
+    $('btn-copy-url').addEventListener('click', async function () {
+      var target;
+      try { await Shared.ensureIdToken(); target = wsTarget(); }
+      catch (ex) { log('ws token', 'w', ex.message); return; }
+      var info = describeWsToken(Shared.idToken());
+      if (info.problem) log('ws token', 'w', info.problem);
+      try {
+        await navigator.clipboard.writeText(target.url);
+        log('WS URL copied', 'ev', (target.convId ? 'conversation_id=' + target.convId : 'token only') + (info.text ? ' · ' + info.text : ''));
+      } catch (ex) {
+        log('WS URL', 'w', target.url); // clipboard blocked: show it so it can be copied by hand
+      }
+    });
+
+    // ══ settings ══════════════════════════════════════════════
+    $('btn-open-settings').addEventListener('click', function () {
+      $('s-df-base').value = cfg.dfBase;
+      $('s-api-ver').value = cfg.apiVer;
+      $('s-quota-project').value = cfg.quotaProject;
+      $('s-conv-id-mode').value = cfg.convIdMode;
+      $('s-lang').value = cfg.lang;
+      $('s-context-size').value = cfg.ctxSize;
+      showErr('s-error', '');
+      $('settings-overlay').classList.remove('hidden');
+    });
+    $('btn-settings-cancel').addEventListener('click', function () {
+      $('settings-overlay').classList.add('hidden');
+    });
+    function saveSettings() {
+      cfg.dfBase = $('s-df-base').value.trim() || cfg.dfBase;
+      cfg.apiVer = $('s-api-ver').value;
+      cfg.quotaProject = $('s-quota-project').value.trim();
+      cfg.convIdMode = $('s-conv-id-mode').value;
+      cfg.lang = $('s-lang').value;
+      cfg.ctxSize = parseInt($('s-context-size').value, 10) || 1000;
+      syncMeta();
+      showErr('s-error', '');
+    }
+    $('btn-settings-save').addEventListener('click', function () {
+      saveSettings();
+      log('settings saved', '', '');
+      $('settings-overlay').classList.add('hidden');
+    });
+    // ══ log ═══════════════════════════════════════════════════
+    $('btn-clear-log').addEventListener('click', function () {
+      $('log').innerHTML = '<div class="log-entry log-placeholder">Cleared.</div>';
+    });
+    $('notif-filter').addEventListener('change', renderNotifs);
+    $('btn-clear-notifs').addEventListener('click', function () { state.notifs = []; renderNotifs(); });
+
+    // ══ init ══════════════════════════════════════════════════
+    setScript(DEFAULT_SCRIPT);
+    setCallStatus('idle');
+    renderSentiment();
+    renderNotifs();
+    setConn('', 'WS not connected');
+    $('dfIdentity').addEventListener('change', syncMeta);
+    document.addEventListener('tabchange', function (e) {
+      if (e.detail === 'sim') { syncMeta(); $('transcript').scrollTop = $('transcript').scrollHeight; }
+    });
+
+    // ══ environment switch ════════════════════════════════════
+    // A simulated call lives in one environment's project, so it can't follow a switch.
+    Shared.guardEnv(function () {
+      var busy = play.running || resuming || state.callStatus === 'starting' || state.callStatus === 'ending'
+        || state.messages.some(function (m) { return m.pending; });
+      if (busy) { alert('The simulator is busy. Stop the script or wait for the current step, then switch environment.'); return false; }
+      if (state.callStatus === 'active')
+        return confirm('A simulated call is still active. Switching environment leaves it open in the current one. Switch anyway?');
+      return true;
+    });
+    Shared.onEnv(function (e) {
+      if (e.switched) {
+        closeStream('environment changed');
+        stream.conv = ''; stream.frames = 0; stream.last = ''; stream.status = '';
+        state.convName = ''; state.userName = ''; state.agentName = '';
+        $('inp-conv-existing').value = ''; $('inp-ws-conv').value = '';
+        $('caps').innerHTML = '';
+        resetCallUi();
+        setCallStatus('idle');
+        setConn('', 'WS not connected');
+        log('environment', 'ev', 'switched to ' + Shared.ENVS[e.env].label);
+      }
+      // profile is saved per environment when you click "Set & check profile"
+      var prof = Shared.LS.get('tv_simProfile_' + e.env) || '';
+      $('inp-profile').value = prof;
+      state.profileName = prof; state.project = ''; state.location = '';
+      if (prof) parseConvPath(prof);
+      cfg.quotaProject = Shared.LS.get('tv_dfProject_' + e.env) || Shared.saProject(Shared.ENVS[e.env].sa);
+      syncMeta();
+    });
+  
+})();
+
+// Every tab has registered its env listener: apply the saved environment
+Shared.init();
+</script>
+</body>
+</html>
